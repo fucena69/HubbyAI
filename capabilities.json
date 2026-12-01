@@ -1,0 +1,12 @@
+{
+  "enabled": [
+    "interval_reminders"
+  ],
+  "history": [
+    {
+      "key": "interval_reminders",
+      "note": "already present",
+      "at": "2026-12-01T20:46:41"
+    }
+  ]
+}

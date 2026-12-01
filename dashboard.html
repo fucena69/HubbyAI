@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hubby — Jarvis Dashboard</title>
+<style>
+  :root {
+    --bg: #070b12;
+    --panel: #0f1623;
+    --panel-2: #141c2b;
+    --border: #1e2a3d;
+    --cyan: #22d3ee;
+    --cyan-dim: #0891b2;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(ellipse at top, #0f172a 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 280px 1fr 320px;
+    grid-template-rows: auto 1fr auto;
+    gap: 16px;
+    padding: 16px;
+    max-width: 1600px;
+    margin: 0 auto;
+    min-height: 100vh;
+  }
+  header {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: linear-gradient(90deg, rgba(34,211,238,0.08), transparent);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .logo {
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    text-shadow: 0 0 20px rgba(34,211,238,0.4);
+  }
+  .status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+  .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 10px var(--green);
+  }
+  .dot.off { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .panel h2 {
+    margin: 0 0 12px;
+    font-size: 0.85rem;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--cyan-dim);
+  }
+  #chat {
+    grid-row: 2;
+    grid-column: 2;
+  }
+  #side-left { grid-row: 2; grid-column: 1; }
+  #side-right { grid-row: 2; grid-column: 3; }
+  footer {
+    grid-column: 1 / -1;
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.8rem;
+    padding: 8px;
+  }
+  .messages {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-right: 6px;
+  }
+  .bubble {
+    max-width: 85%;
+    padding: 12px 16px;
+    border-radius: 14px;
+    line-height: 1.45;
+    font-size: 0.95rem;
+  }
+  .bubble.user {
+    align-self: flex-end;
+    background: #1e3a5f;
+    border: 1px solid #2563eb;
+  }
+  .bubble.hubby {
+    align-self: flex-start;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+  }
+  .bubble .who {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--cyan);
+    margin-bottom: 4px;
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .input-row input {
+    flex: 1;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #0a101a;
+    color: var(--text);
+    font-size: 1rem;
+  }
+  .input-row button {
+    padding: 0 20px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--cyan);
+    color: #0f172a;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .input-row button:hover { filter: brightness(1.1); }
+
+  /* Reminders list */
+  .reminder-item {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .reminder-item .text { flex: 1; }
+  .reminder-item .meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .badge {
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(34,211,238,0.15);
+    color: var(--cyan);
+    white-space: nowrap;
+  }
+  .empty {
+    color: var(--muted);
+    font-size: 0.9rem;
+    text-align: center;
+    padding: 24px 8px;
+  }
+  .stat {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  .stat:last-child { border-bottom: 0; }
+  .stat span:last-child { color: var(--cyan); }
+  a.control {
+    color: var(--cyan);
+    text-decoration: none;
+    font-size: 0.85rem;
+  }
+  a.control:hover { text-decoration: underline; }
+  @media (max-width: 1100px) {
+    .grid { grid-template-columns: 1fr; }
+    #side-left, #side-right, #chat { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<div class="grid">
+  <header>
+    <div class="logo">HUBBY</div>
+    <div class="status-pill">
+      <div class="dot" id="aliveDot"></div>
+      <span id="statusText">Connecting…</span>
+    </div>
+    <a class="control" href="/ui" target="_blank">Control Panel ↗</a>
+  </header>
+
+  <aside class="panel" id="side-left">
+    <h2>Local AI</h2>
+    <div class="stat"><span>Ollama</span><span id="ollamaStatus">—</span></div>
+    <div class="stat"><span>Active model</span><span id="activeModel">—</span></div>
+    <div class="stat"><span>Mode</span><span id="runMode">local</span></div>
+    <div class="stat"><span>Tools</span><span id="toolsStatus">off</span></div>
+    <div class="stat"><span>Cloud keys</span><span id="cloudKeys">none</span></div>
+    <div style="margin-top:14px">
+      <h2>Machine</h2>
+      <div class="stat"><span>GPU</span><span id="gpuInfo">RTX 3060</span></div>
+      <div class="stat"><span>RAM free</span><span id="ramInfo">—</span></div>
+      <div class="stat"><span>Disk free</span><span id="diskInfo">—</span></div>
+    </div>
+    <div style="margin-top:14px">
+      <h2>Hubby</h2>
+      <div class="stat"><span>Voice lock</span><span id="voiceLock">—</span></div>
+      <div class="stat"><span>Face samples</span><span id="faceSamples">—</span></div>
+      <div class="stat"><span>Email</span><span id="emailStatus">—</span></div>
+    </div>
+    <div style="margin-top:16px">
+      <h2>Quick say</h2>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        <button class="quick" data-msg="what are my reminders">Reminders</button>
+        <button class="quick" data-msg="list skills">Skills</button>
+        <button class="quick" data-msg="who am I">Who am I</button>
+        <button class="quick" data-msg="check my email">Email</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="panel" id="chat">
+    <h2>Conversation</h2>
+    <div class="messages" id="messages">
+      <div class="bubble hubby">
+        <div class="who">Hubby</div>
+        Ready, Boss. Ask me anything or say “Hey Hubby”.
+      </div>
+    </div>
+    <div class="input-row">
+      <input id="chatInput" placeholder="Type a message…" autocomplete="off">
+      <button id="sendBtn">Send</button>
+    </div>
+  </main>
+
+  <aside class="panel" id="side-right">
+    <h2>Reminders</h2>
+    <div id="reminderList">
+      <div class="empty">No reminders yet</div>
+    </div>
+    <div style="margin-top:18px">
+      <h2>Pending updates</h2>
+      <div id="pendingList">
+        <div class="empty">No pending ideas</div>
+      </div>
+      <button id="clearPending" style="margin-top:8px;padding:6px 12px;border:0;border-radius:8px;background:#b42318;color:#fff;cursor:pointer;font-size:0.8rem">Clear pending</button>
+    </div>
+  </aside>
+
+  <footer>
+    Local · Private · Say “think hard” or “ask the cloud” when you add API keys later
+  </footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const messagesEl = $("messages");
+const reminderList = $("reminderList");
+
+function addBubble(who, text) {
+  const div = document.createElement("div");
+  div.className = "bubble " + (who === "user" ? "user" : "hubby");
+  div.innerHTML = `<div class="who">${who === "user" ? "You" : "Hubby"}</div>${escapeHtml(text)}`;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+}
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(body)
+  };
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || "Request failed");
+  return data;
+}
+
+async function refreshDashboard() {
+  try {
+    const d = await api("/api/dashboard");
+    $("aliveDot").classList.remove("off");
+    $("statusText").textContent = d.ollama && d.ollama.ok ? "Online · local" : "Brain up · Ollama issue";
+
+    // Local AI
+    const o = d.ollama || {};
+    $("ollamaStatus").textContent = o.ok ? "Running" : "Down";
+    $("ollamaStatus").style.color = o.ok ? "var(--green)" : "var(--red)";
+    $("activeModel").textContent = o.model || "—";
+    $("runMode").textContent = d.mode || "local";
+    $("toolsStatus").textContent = d.tools_enabled ? "on" : "off";
+    $("toolsStatus").style.color = d.tools_enabled ? "var(--green)" : "var(--muted)";
+
+    const c = d.cloud || {};
+    const keys = [];
+    if (c.grok) keys.push("Grok");
+    if (c.claude) keys.push("Claude");
+    if (c.chatgpt) keys.push("ChatGPT");
+    $("cloudKeys").textContent = keys.length ? keys.join(", ") : "none yet";
+
+    // Machine
+    const s = d.system || {};
+    $("gpuInfo").textContent = s.gpu || "RTX 3060";
+    if (s.ram_available_gb != null) {
+      $("ramInfo").textContent = s.ram_available_gb + " / " + (s.ram_total_gb || "?") + " GB";
+    } else {
+      $("ramInfo").textContent = "—";
+    }
+    $("diskInfo").textContent = s.disk_free_gb != null ? s.disk_free_gb + " GB" : "—";
+
+    // Hubby sensors
+    $("voiceLock").textContent = d.voice.locked ? "On" : "Off";
+    $("faceSamples").textContent = d.face.samples;
+    $("emailStatus").textContent = d.email.address ? "Connected" : "Not set";
+
+    // Reminders
+    if (!d.reminders || d.reminders.length === 0) {
+      reminderList.innerHTML = '<div class="empty">No reminders yet</div>';
+    } else {
+      reminderList.innerHTML = d.reminders.map(r => `
+        <div class="reminder-item">
+          <div class="text">
+            <div>${escapeHtml(r.text)}</div>
+            <div class="meta">${escapeHtml(r.when)}${r.repeat ? " · " + escapeHtml(r.repeat) : ""}</div>
+          </div>
+          ${r.repeat ? `<span class="badge">${escapeHtml(r.repeat)}</span>` : ""}
+        </div>
+      `).join("");
+    }
+
+    // Pending self-update ideas
+    const pendingEl = $("pendingList");
+    const items = d.pending_updates || [];
+    if (!items.length) {
+      pendingEl.innerHTML = '<div class="empty">No pending ideas</div>';
+    } else {
+      pendingEl.innerHTML = items.map(p => `
+        <div class="reminder-item">
+          <div class="text">
+            <div>${escapeHtml(p.request || "")}</div>
+            <div class="meta">${escapeHtml(p.reason || "")} · ${escapeHtml((p.at || "").replace("T", " "))}</div>
+          </div>
+        </div>
+      `).join("");
+    }
+  } catch (e) {
+    $("aliveDot").classList.add("off");
+    $("statusText").textContent = "Offline";
+    $("ollamaStatus").textContent = "Down";
+    $("ollamaStatus").style.color = "var(--red)";
+  }
+}
+
+async function sendMessage(text) {
+  if (!text.trim()) return;
+  addBubble("user", text);
+  $("chatInput").value = "";
+  try {
+    const res = await api("/chat", {message: text});
+    addBubble("hubby", res.reply);
+    // Refresh so reminders panel updates if needed
+    await refreshDashboard();
+  } catch (e) {
+    addBubble("hubby", "Sorry Boss, I couldn't reach the brain. " + e.message);
+  }
+}
+
+$("sendBtn").onclick = () => sendMessage($("chatInput").value);
+$("chatInput").onkeydown = e => { if (e.key === "Enter") sendMessage($("chatInput").value); };
+document.querySelectorAll(".quick").forEach(btn => {
+  btn.onclick = () => sendMessage(btn.dataset.msg);
+});
+
+// Style quick buttons
+document.querySelectorAll(".quick").forEach(b => {
+  b.style.cssText = "padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--text);cursor:pointer;font-size:0.8rem";
+});
+
+$("clearPending").onclick = () => run(async () => {
+  const r = await api("/api/pending/clear", {});
+  await refreshDashboard();
+  return r;
+});
+
+// small helper used by clear button
+async function run(action) {
+  try {
+    const r = await action();
+    if (r && r.message) addBubble("hubby", r.message);
+  } catch (e) {
+    addBubble("hubby", "Problem: " + e.message);
+  }
+}
+
+refreshDashboard();
+setInterval(refreshDashboard, 5000);  // live status every 5s
+</script>
+</body>
+</html>

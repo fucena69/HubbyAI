@@ -1,0 +1,29 @@
+{
+  "items": [
+    {
+      "request": "learn how to update reminders",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-01T20:52:09"
+    },
+    {
+      "request": "Learn how to read your files locally",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-01T20:52:36"
+    },
+    {
+      "request": "Learn to read email",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-01T20:53:02"
+    },
+    {
+      "request": "Learn how to display images",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-01T20:53:30"
+    },
+    {
+      "request": "Learn to create simple CAD files that I can download",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-01T20:54:11"
+    }
+  ]
+}
