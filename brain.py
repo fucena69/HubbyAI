@@ -15,7 +15,12 @@ import faceid
 import mailbox_reader
 from reminders import due_reminders, mark_done, reminder_command
 from skills import skill_command
-from ui import router as ui_router
+from ui import (
+    open_current_model_in_bambu,
+    router as ui_router,
+    save_current_model_dialog,
+    set_dashboard_images,
+)
 
 MODEL = "gemma4:12b"
 SYSTEM_PROMPT = (
@@ -168,8 +173,55 @@ def _wants_search(text: str) -> bool:
         r"\b(?:search|google|look up|what is|who is|when did|how many)\b", text, re.I))
 
 
+def _image_query(text: str) -> str | None:
+    match = re.fullmatch(
+        r"(?:please\s+)?(?:(?:can|could) you\s+)?"
+        r"(?:(?:show|find|get|search(?:\s+for)?)\s+(?:me\s+)?|)"
+        r"(?:some\s+|an?\s+)?(?:images?|pictures?|photos?)\s+"
+        r"(?:of|for|about)\s+(.+)",
+        text.strip().rstrip(".!?"),
+        re.I,
+    )
+    return match.group(1).strip() if match else None
+
+
+def _wants_face_samples(text: str) -> bool:
+    return bool(re.search(
+        r"\b(?:show|display|open|view|see)\b.{0,70}\b(?:face(?: recognition)? samples?|"
+        r"saved face (?:images?|photos?)|images? (?:saved )?(?:for|from) face recognition)\b",
+        text,
+        re.I,
+    ))
+
+
+def _wants_download_model(text: str) -> bool:
+    return bool(re.fullmatch(
+        r"(?:(?:please|can you|could you)\s+)?(?:download|save)"
+        r"(?:\s+(?:(?:the|my|latest|current)\s+)*(?:3d\s+)?"
+        r"(?:model|file|stl|it)(?:\s+model)?)?",
+        text.strip().rstrip(".!?"),
+        re.I,
+    ))
+
+
+def _wants_open_model(text: str) -> bool:
+    return bool(re.fullmatch(
+        r"(?:(?:please|can you|could you)\s+)?(?:open|launch)"
+        r"(?:\s+(?:the|it|latest|current|model|file|stl))*\s+"
+        r"(?:in|with)\s+bambu(?:\s+studio)?",
+        text.strip().rstrip(".!?"),
+        re.I,
+    ))
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest):
+    text = req.message.strip()
+    if _wants_download_model(text):
+        return ChatResponse(reply=save_current_model_dialog())
+    if _wants_open_model(text):
+        return ChatResponse(reply=open_current_model_in_bambu())
+
     # 1) Deterministic local commands first
     command_reply = reminder_command(req.message)
     if command_reply is None:
@@ -179,7 +231,36 @@ def chat(req: ChatRequest):
     if command_reply is not None:
         return ChatResponse(reply=command_reply)
 
-    text = req.message.strip()
+    if _wants_face_samples(text):
+        sample_count = len(faceid.load().get("samples", []))
+        sample_numbers = faceid.saved_sample_numbers()
+        images = [{
+            "title": f"Face sample {number}",
+            "thumbnail_url": f"/api/face/samples/{number}/image",
+            "page_url": f"/api/face/samples/{number}/image",
+        } for number in sample_numbers]
+        set_dashboard_images("Saved face samples", images)
+        if images:
+            reply = f"I put {len(images)} saved face sample photos on the dashboard, Boss."
+        elif sample_count:
+            reply = (
+                f"I have {sample_count} face recognition samples, but their photos weren't saved. "
+                "Enroll new face samples from the control panel to make them viewable."
+            )
+        else:
+            reply = "I don't have any face samples saved yet, Boss."
+        return ChatResponse(reply=reply)
+
+    image_query = _image_query(text)
+    if image_query:
+        from search import search_images
+        images = search_images(image_query)
+        set_dashboard_images(image_query, images)
+        if images:
+            reply = f"I found {len(images)} images of {image_query} and put them on the dashboard, Boss."
+        else:
+            reply = f"I couldn't find images of {image_query} right now, Boss."
+        return ChatResponse(reply=reply)
 
     # 2) Explicit cloud request (provision only until keys are added)
     if _wants_cloud(text):

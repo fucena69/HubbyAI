@@ -1,13 +1,19 @@
 """Control panel at http://127.0.0.1:8000/ui and Jarvis dashboard at /dashboard"""
 import base64
 import json
+import os
+import re
+import shutil
+import subprocess
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 import cv2
 import numpy as np
+import requests
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
 
 import appstore
@@ -19,6 +25,55 @@ from reminders import listing, say_time
 router = APIRouter()
 PAGE = Path(__file__).parent / "ui.html"
 DASHBOARD = Path(__file__).parent / "dashboard.html"
+MODELS_DIR = Path(__file__).parent / "generated_models"
+_dashboard_image_state = {"query": "", "images": [], "updated_at": None}
+_assistant_state = {"mode": "standby", "updated_at": None}
+
+
+def set_dashboard_images(query: str, images: list[dict]) -> None:
+    global _dashboard_image_state
+    _dashboard_image_state = {
+        "query": query,
+        "images": images,
+        "updated_at": datetime.now().isoformat(timespec="microseconds"),
+    }
+
+
+def _current_model() -> dict | None:
+    try:
+        model = json.loads((MODELS_DIR / "current.json").read_text(encoding="utf-8"))
+        filename = model.get("filename", "")
+        if model.get("shape") not in {"cube", "box", "sphere", "cylinder", "cone", "pyramid", "wheel", "hammer", "hunyuan"}:
+            return None
+        if not re.fullmatch(r"[a-z]+_[\w.-]+\.stl", filename):
+            return None
+        if not (MODELS_DIR / filename).is_file():
+            return None
+        return model
+    except (OSError, ValueError, TypeError, AttributeError):
+        return None
+
+
+def _model_file(model_id: str) -> tuple[dict, Path]:
+    model = _current_model()
+    if not model or model.get("id") != model_id or not re.fullmatch(
+        r"(?:cube|box|sphere|cylinder|cone|pyramid|wheel|hammer|hunyuan)-[0-9a-f]{32}", model_id
+    ):
+        raise HTTPException(404, "That model is no longer available.")
+    return model, MODELS_DIR / model["filename"]
+
+
+def _speech_settings() -> dict:
+    path = Path(__file__).parent / "voice_settings.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _local_voice_names() -> list[str]:
+    return sorted(path.stem for path in (Path(__file__).parent / "voices").glob("*.onnx"))
 
 
 class App(BaseModel):
@@ -47,6 +102,20 @@ class EmailSetup(BaseModel):
     address: str = Field(max_length=200)
     password: str = Field(default="", max_length=100)
     query: str = Field(max_length=300)
+
+
+class ElevenLabsKey(BaseModel):
+    api_key: str = Field(max_length=256)
+
+
+class SpeechProvider(BaseModel):
+    provider: Literal["piper", "elevenlabs"]
+    voice_id: str = Field(default="", max_length=100)
+    voice_name: str = Field(default="", max_length=100)
+
+
+class SpeechText(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
 
 
 def attempt(action):
@@ -113,38 +182,9 @@ def _ollama_live() -> dict:
         return {"ok": False, "model": "—", "models": [], "error": str(exc)[:120], "host": "http://127.0.0.1:11434"}
 
 
-def _system_live() -> dict:
-    """Lightweight host stats (no extra deps required)."""
-    import os
-    import shutil
-    info = {"ram_total_gb": None, "ram_available_gb": None, "gpu": "RTX 3060 (expected)"}
-    try:
-        # Linux /proc
-        if os.path.exists("/proc/meminfo"):
-            mem = {}
-            with open("/proc/meminfo") as f:
-                for line in f:
-                    parts = line.split()
-                    if len(parts) >= 2:
-                        mem[parts[0].rstrip(":")] = int(parts[1])  # kB
-            if "MemTotal" in mem:
-                info["ram_total_gb"] = round(mem["MemTotal"] / 1024 / 1024, 1)
-            if "MemAvailable" in mem:
-                info["ram_available_gb"] = round(mem["MemAvailable"] / 1024 / 1024, 1)
-    except Exception:
-        pass
-    try:
-        # disk free on project drive
-        usage = shutil.disk_usage(str(Path(__file__).resolve().anchor))
-        info["disk_free_gb"] = round(usage.free / 1024 / 1024 / 1024, 1)
-    except Exception:
-        pass
-    return info
-
-
 @router.get("/api/dashboard")
 def dashboard_data():
-    """Data the Jarvis dashboard polls: live AI status + reminders."""
+    """Data the Jarvis dashboard polls: live AI status, reminders, and images."""
     face = faceid.load()
     voice = voiceid.load()
     mail = mailbox_reader.load()
@@ -166,7 +206,6 @@ def dashboard_data():
         })
 
     ollama = _ollama_live()
-    system = _system_live()
     try:
         from cloud import status as cloud_status
         cloud = cloud_status()
@@ -189,19 +228,117 @@ def dashboard_data():
         except Exception:
             caps_enabled = []
 
+    current_model = _current_model()
+    image_query = _dashboard_image_state["query"]
+    images = _dashboard_image_state["images"]
+    if current_model and _dashboard_image_state["updated_at"]:
+        model_time = datetime.fromisoformat(current_model["created_at"])
+        image_time = datetime.fromisoformat(_dashboard_image_state["updated_at"])
+        if model_time >= image_time:
+            image_query, images = "", []
+
     return {
         "email": {"address": mail.get("address") or "", "notify": mail.get("notify", False)},
         "face": {"samples": len(face.get("samples", [])), "greet": face.get("greet", False)},
         "voice": {"locked": voice.get("locked", False), "samples": len(voice.get("samples", []))},
         "reminders": reminders,
         "ollama": ollama,
-        "system": system,
         "cloud": cloud,
         "tools_enabled": False,
         "mode": "local",
         "pending_updates": pending_items[-10:],
         "capabilities": caps_enabled,
+        "image_query": image_query,
+        "images": images,
+        "assistant_state": _assistant_state,
+        "current_model": current_model,
     }
+
+
+@router.get("/api/models/{model_id}/download")
+def download_model(model_id: str):
+    model, path = _model_file(model_id)
+    return FileResponse(path, media_type="model/stl", filename=model["filename"])
+
+
+@router.post("/api/models/{model_id}/open")
+def open_model_in_bambu(model_id: str):
+    model, path = _model_file(model_id)
+    roots = [os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
+             os.environ.get("LOCALAPPDATA")]
+    candidates = []
+    for root in filter(None, roots):
+        base = Path(root)
+        for folder in ("Bambu Studio", "BambuStudio"):
+            for executable in ("bambu-studio.exe", "BambuStudio.exe"):
+                candidates.append(base / folder / executable)
+    executable = next((candidate for candidate in candidates if candidate.is_file()), None)
+    executable = executable or next((Path(found) for command in ("bambu-studio", "bambu-studio.exe")
+                                     if (found := shutil.which(command))), None)
+    if executable is None:
+        raise HTTPException(503, "Bambu Studio was not found. The STL is ready to download.")
+    subprocess.Popen([str(executable), str(path)], cwd=str(path.parent), close_fds=True)
+    return {"message": f"Opened {model['name']} in Bambu Studio."}
+
+
+def open_current_model_in_bambu() -> str:
+    model = _current_model()
+    if not model:
+        return "There isn't a generated 3D model to open yet, Boss."
+    try:
+        return open_model_in_bambu(model["id"])["message"]
+    except HTTPException as exc:
+        return exc.detail
+
+
+def save_current_model_dialog() -> str:
+    model = _current_model()
+    if not model:
+        return "There isn't a generated 3D model to download yet, Boss."
+
+    root = None
+    try:
+        import tkinter as tk
+        from tkinter import filedialog
+
+        root = tk.Tk()
+        root.withdraw()
+        root.attributes("-topmost", True)
+        downloads = Path.home() / "Downloads"
+        destination = filedialog.asksaveasfilename(
+            title="Save 3D model STL",
+            initialdir=str(downloads if downloads.is_dir() else Path.home()),
+            initialfile=model["filename"],
+            defaultextension=".stl",
+            filetypes=(("STL model", "*.stl"),),
+        )
+    except Exception as exc:
+        return f"I couldn't open the save dialog: {exc}. Use Download STL on the dashboard."
+    finally:
+        if root is not None:
+            root.destroy()
+
+    if not destination:
+        return "Okay Boss, I cancelled the STL download."
+    destination = Path(destination).expanduser()
+    if destination.suffix.lower() != ".stl":
+        destination = destination.with_suffix(".stl")
+    try:
+        shutil.copyfile(MODELS_DIR / model["filename"], destination)
+    except OSError as exc:
+        return f"I couldn't save the STL: {exc}."
+    return f"Saved {model['name']} to {destination}."
+
+
+class AssistantState(BaseModel):
+    mode: Literal["standby", "listening", "thinking", "speaking"]
+
+
+@router.post("/api/assistant/state")
+def update_assistant_state(state: AssistantState):
+    _assistant_state["mode"] = state.mode
+    _assistant_state["updated_at"] = datetime.now().isoformat(timespec="seconds")
+    return {"ok": True}
 
 
 @router.post("/api/pending/clear")
@@ -211,15 +348,233 @@ def clear_pending():
     return {"message": "Pending updates cleared."}
 
 
+class PendingUpdate(BaseModel):
+    request: str
+    reason: str
+    at: str
+
+
+@router.post("/api/pending/delete")
+def delete_pending(pending: PendingUpdate):
+    path = Path(__file__).parent / "pending_updates.json"
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"items": []}
+    items = data.get("items", [])
+    match = pending.dict()
+    for index, item in enumerate(items):
+        if item == match:
+            del items[index]
+            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            return {"message": "Pending update removed."}
+    raise HTTPException(404, "Pending update not found.")
+
+
 @router.get("/api/status")
 def status():
     face, voice = faceid.load(), voiceid.load()
     mail = mailbox_reader.load()
+    speech = _speech_settings()
+    from cloud import get_api_key
     return {"email": {k: mail[k] for k in ("address", "query", "notify")},
             "apps": appstore.load_apps(),
             "face": {"samples": len(face["samples"]), "greet": face["greet"]},
             "voice": {"samples": len(voice["samples"]), "locked": voice["locked"],
-                      "threshold": voice["threshold"], "needed": voiceid.NEEDED}}
+                      "threshold": voice["threshold"], "needed": voiceid.NEEDED},
+            "speech": {"provider": speech.get("provider", "piper"),
+                       "local_voice": speech.get("voice", "en_US-lessac-medium"),
+                       "local_voices": _local_voice_names(),
+                       "voice_id": speech.get("elevenlabs_voice_id", ""),
+                       "voice_name": speech.get("elevenlabs_voice_name", ""),
+                       "elevenlabs_configured": bool(get_api_key("ELEVENLABS_API_KEY"))}}
+
+
+@router.post("/api/elevenlabs/key")
+def save_elevenlabs_key(body: ElevenLabsKey):
+    path = Path(__file__).parent / "secrets.json"
+    data = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(400, "secrets.json is invalid; fix it before changing API keys.")
+    key = body.api_key.strip()
+    if key:
+        data["ELEVENLABS_API_KEY"] = key
+    else:
+        data.pop("ELEVENLABS_API_KEY", None)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return {"message": "ElevenLabs key saved locally." if key else "Saved ElevenLabs key removed."}
+
+
+@router.get("/api/elevenlabs/voices")
+def elevenlabs_voices():
+    from cloud import get_api_key
+
+    key = get_api_key("ELEVENLABS_API_KEY")
+    if not key:
+        raise HTTPException(400, "Add your ElevenLabs API key in the control panel first.")
+    try:
+        response = requests.get(
+            "https://api.elevenlabs.io/v2/voices",
+            headers={"xi-api-key": key},
+            params={"page_size": 100},
+            timeout=20,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "Couldn't reach ElevenLabs to list voices.")
+    if not response.ok:
+        raise HTTPException(response.status_code, "ElevenLabs rejected the voice-list request.")
+    voices = response.json().get("voices", [])
+    return {"voices": [{
+        "voice_id": voice.get("voice_id", ""),
+        "name": voice.get("name", "Unnamed voice"),
+        "category": voice.get("category", ""),
+        "labels": voice.get("labels", {}),
+    } for voice in voices if voice.get("voice_id")]}
+
+
+@router.post("/api/voice/provider")
+def speech_provider(body: SpeechProvider):
+    from cloud import get_api_key
+
+    if body.provider == "elevenlabs":
+        if not get_api_key("ELEVENLABS_API_KEY"):
+            raise HTTPException(400, "Add your ElevenLabs API key first.")
+        if not body.voice_id:
+            raise HTTPException(400, "Choose an ElevenLabs voice first.")
+    elif body.voice_id and body.voice_id not in _local_voice_names():
+        raise HTTPException(400, "That local Piper voice is not installed.")
+    path = Path(__file__).parent / "voice_settings.json"
+    data = _speech_settings()
+    data["provider"] = body.provider
+    if body.provider == "piper" and body.voice_id:
+        data["voice"] = body.voice_id
+    data["elevenlabs_voice_id"] = body.voice_id if body.provider == "elevenlabs" else ""
+    data["elevenlabs_voice_name"] = body.voice_name if body.provider == "elevenlabs" else ""
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return {"message": f"Speech voice set to {body.voice_name or body.provider}."}
+
+
+@router.post("/api/voice/speech")
+def elevenlabs_speech(body: SpeechText):
+    from cloud import get_api_key
+
+    settings = _speech_settings()
+    if settings.get("provider") != "elevenlabs":
+        raise HTTPException(409, "ElevenLabs speech is not selected.")
+    key = get_api_key("ELEVENLABS_API_KEY")
+    voice_id = settings.get("elevenlabs_voice_id", "")
+    if not key or not voice_id:
+        raise HTTPException(400, "Configure an ElevenLabs API key and voice first.")
+    try:
+        response = requests.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+            params={"output_format": "pcm_22050"},
+            headers={"xi-api-key": key},
+            json={"text": body.text, "model_id": "eleven_multilingual_v2"},
+            timeout=120,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "Couldn't reach ElevenLabs speech service.")
+    if not response.ok:
+        raise HTTPException(response.status_code, "ElevenLabs couldn't synthesize this response.")
+    return Response(content=response.content, media_type="application/octet-stream")
+
+
+@router.post("/api/elevenlabs/key")
+def save_elevenlabs_key(body: ElevenLabsKey):
+    path = Path(__file__).parent / "secrets.json"
+    data = {}
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            raise HTTPException(400, "secrets.json is invalid; fix it before changing API keys.")
+    key = body.api_key.strip()
+    if key:
+        data["ELEVENLABS_API_KEY"] = key
+    else:
+        data.pop("ELEVENLABS_API_KEY", None)
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return {"message": "ElevenLabs key saved locally." if key else "Saved ElevenLabs key removed."}
+
+
+@router.get("/api/elevenlabs/voices")
+def elevenlabs_voices():
+    from cloud import get_api_key
+
+    key = get_api_key("ELEVENLABS_API_KEY")
+    if not key:
+        raise HTTPException(400, "Add your ElevenLabs API key in the control panel first.")
+    try:
+        response = requests.get(
+            "https://api.elevenlabs.io/v2/voices",
+            headers={"xi-api-key": key},
+            params={"page_size": 100},
+            timeout=20,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "Couldn't reach ElevenLabs to list voices.")
+    if not response.ok:
+        raise HTTPException(response.status_code, "ElevenLabs rejected the voice-list request.")
+    voices = response.json().get("voices", [])
+    return {"voices": [{
+        "voice_id": voice.get("voice_id", ""),
+        "name": voice.get("name", "Unnamed voice"),
+        "category": voice.get("category", ""),
+        "labels": voice.get("labels", {}),
+    } for voice in voices if voice.get("voice_id")]}
+
+
+@router.post("/api/voice/provider")
+def speech_provider(body: SpeechProvider):
+    from cloud import get_api_key
+
+    if body.provider == "elevenlabs":
+        if not get_api_key("ELEVENLABS_API_KEY"):
+            raise HTTPException(400, "Add your ElevenLabs API key first.")
+        if not body.voice_id:
+            raise HTTPException(400, "Choose an ElevenLabs voice first.")
+    path = Path(__file__).parent / "voice_settings.json"
+    data = _speech_settings()
+    data["provider"] = body.provider
+    data["elevenlabs_voice_id"] = body.voice_id if body.provider == "elevenlabs" else ""
+    data["elevenlabs_voice_name"] = body.voice_name if body.provider == "elevenlabs" else ""
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return {"message": f"Speech voice set to {body.voice_name or body.provider}."}
+
+
+@router.post("/api/voice/speech")
+def elevenlabs_speech(body: SpeechText):
+    from cloud import get_api_key
+
+    settings = _speech_settings()
+    if settings.get("provider") != "elevenlabs":
+        raise HTTPException(409, "ElevenLabs speech is not selected.")
+    key = get_api_key("ELEVENLABS_API_KEY")
+    voice_id = settings.get("elevenlabs_voice_id", "")
+    if not key or not voice_id:
+        raise HTTPException(400, "Configure an ElevenLabs API key and voice first.")
+    try:
+        response = requests.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
+            params={"output_format": "pcm_22050"},
+            headers={"xi-api-key": key},
+            json={"text": body.text, "model_id": "eleven_multilingual_v2"},
+            timeout=120,
+        )
+    except requests.RequestException:
+        raise HTTPException(502, "Couldn't reach ElevenLabs speech service.")
+    if not response.ok:
+        raise HTTPException(response.status_code, "ElevenLabs couldn't synthesize this response.")
+    return Response(content=response.content, media_type="application/octet-stream")
 
 
 @router.post("/api/apps")
@@ -237,7 +592,14 @@ def delete_app(app: App):
 @router.post("/api/face/enroll")
 def face_enroll(body: Image):
     count = attempt(lambda: faceid.enroll(picture(body.image)))
-    return {"message": f"Face sample {count} saved."}
+    return {"message": f"Face sample {count} and its local photo were saved."}
+
+
+@router.get("/api/face/samples/{sample_number}/image")
+def face_sample_image(sample_number: int):
+    if sample_number not in faceid.saved_sample_numbers():
+        raise HTTPException(404, "That face sample has no saved photo.")
+    return FileResponse(faceid.sample_image_path(sample_number), media_type="image/jpeg")
 
 
 @router.post("/api/face/test")
@@ -251,6 +613,11 @@ def face_test(body: Image):
 def face_delete():
     faceid.set_greet(False)
     faceid.DATA.unlink(missing_ok=True)
+    if faceid.SAMPLES_DIR.exists():
+        for path in faceid.SAMPLES_DIR.iterdir():
+            if path.is_file():
+                path.unlink()
+    set_dashboard_images("", [])
     return {"message": "Face data deleted."}
 
 

@@ -1,4 +1,4 @@
-"""Face recognition with OpenCV YuNet and SFace. Stores face numbers, not photos."""
+"""Face recognition with OpenCV YuNet and SFace."""
 import json
 import os
 import threading
@@ -12,6 +12,7 @@ BASE = Path(__file__).parent
 DETECTOR = BASE / "models" / "face_detection_yunet_2023mar.onnx"
 RECOGNIZER = BASE / "models" / "face_recognition_sface_2021dec.onnx"
 DATA = BASE / "face_data.json"
+SAMPLES_DIR = BASE / "face_samples"
 THRESHOLD = 0.40        # higher = stricter (OpenCV's sample value is 0.363)
 CAMERA = 0              # change to 1 if the wrong webcam is used
 GREET_AFTER_AWAY = 600  # greet again only after not seeing you for 10 minutes
@@ -33,8 +34,8 @@ def save(data: dict) -> None:
     DATA.write_text(json.dumps(data))
 
 
-def features(image) -> list:
-    """Return one feature vector for each face in the picture."""
+def _analyze(image) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Return normalized feature vectors and aligned face crops."""
     global _models
     with lock:
         if _models is None:
@@ -50,22 +51,51 @@ def features(image) -> list:
         _, faces = detector.detect(image)
         result = []
         for face in ([] if faces is None else faces):
-            vector = recognizer.feature(recognizer.alignCrop(image, face)).flatten()
-            result.append(vector / np.linalg.norm(vector))
+            crop = recognizer.alignCrop(image, face)
+            vector = recognizer.feature(crop).flatten()
+            result.append((vector / np.linalg.norm(vector), crop))
         return result
 
 
+def features(image) -> list:
+    """Return one feature vector for each face in the picture."""
+    return [vector for vector, _ in _analyze(image)]
+
+
+def sample_image_path(sample_number: int) -> Path:
+    return SAMPLES_DIR / f"sample_{sample_number}.jpg"
+
+
+def saved_sample_numbers() -> list[int]:
+    count = len(load().get("samples", []))
+    return [number for number in range(1, count + 1) if sample_image_path(number).is_file()]
+
+
 def enroll(image) -> int:
-    found = features(image)
+    found = _analyze(image)
     if len(found) != 1:
         raise ValueError(f"I need exactly one face in view; I found {len(found)}.")
     with lock:
         data = load()
         if len(data["samples"]) >= 20:
             raise ValueError("You already have 20 samples.")
-        data["samples"].append(found[0].tolist())
-        save(data)
-    return len(data["samples"])
+        sample_number = len(data["samples"]) + 1
+        encoded_ok, encoded = cv2.imencode(
+            ".jpg", found[0][1], [cv2.IMWRITE_JPEG_QUALITY, 92])
+        if not encoded_ok:
+            raise RuntimeError("I couldn't save the face sample image.")
+        SAMPLES_DIR.mkdir(parents=True, exist_ok=True)
+        image_path = sample_image_path(sample_number)
+        temp_path = image_path.with_suffix(".tmp")
+        temp_path.write_bytes(encoded.tobytes())
+        temp_path.replace(image_path)
+        try:
+            data["samples"].append(found[0][0].tolist())
+            save(data)
+        except Exception:
+            image_path.unlink(missing_ok=True)
+            raise
+    return sample_number
 
 
 def identify(image):

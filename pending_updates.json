@@ -24,6 +24,11 @@
       "request": "Learn to create simple CAD files that I can download",
       "reason": "no automatic patch for this yet",
       "at": "2026-12-01T20:54:11"
+    },
+    {
+      "request": "Learn how to create an image",
+      "reason": "no automatic patch for this yet",
+      "at": "2026-12-02T03:10:25"
     }
   ]
 }

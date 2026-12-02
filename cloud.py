@@ -1,4 +1,4 @@
-"""Optional cloud LLMs (Grok / Claude / ChatGPT).
+"""Optional cloud services (Grok / Claude / ChatGPT / ElevenLabs).
 
 Keys are read from environment variables or a local secrets.json.
 Until you add keys, these functions simply report that cloud is not configured.
@@ -18,10 +18,14 @@ def _load_secrets() -> dict:
         except Exception:
             pass
     # Environment variables override file
-    for key in ("XAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+    for key in ("XAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "ELEVENLABS_API_KEY"):
         if os.environ.get(key):
             data[key] = os.environ[key]
     return data
+
+
+def get_api_key(name: str) -> str:
+    return str(_load_secrets().get(name, ""))
 
 
 def status() -> dict:
@@ -30,6 +34,7 @@ def status() -> dict:
         "grok": bool(s.get("XAI_API_KEY")),
         "claude": bool(s.get("ANTHROPIC_API_KEY")),
         "chatgpt": bool(s.get("OPENAI_API_KEY")),
+        "elevenlabs": bool(s.get("ELEVENLABS_API_KEY")),
     }
 
 

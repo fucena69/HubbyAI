@@ -39,11 +39,23 @@ NUMBERS = {"one": 1, "two": 2, "to": 2, "three": 3, "four": 4, "for": 4,
 audio_q: queue.Queue = queue.Queue()
 last_check = float("-inf")
 check_failed = False
+assistant_mode = None
 
 
 # ---------- Reminders ----------
 def api(path):
     return BRAIN_URL.rsplit("/", 1)[0] + path
+
+
+def set_assistant_state(mode):
+    global assistant_mode
+    if mode == assistant_mode:
+        return
+    assistant_mode = mode
+    try:
+        requests.post(api("/api/assistant/state"), json={"mode": mode}, timeout=1).raise_for_status()
+    except requests.RequestException as exc:
+        print("Dashboard state update failed:", exc)
 
 
 def check_reminders():
@@ -157,13 +169,20 @@ def beep(freq=880):
 # ---------- Voices ----------
 class Speaker:
     def __init__(self):
-        saved = DEFAULT_VOICE
-        if SETTINGS.exists():
-            saved = json.loads(SETTINGS.read_text()).get("voice", saved)
+        saved = self.settings().get("voice", DEFAULT_VOICE)
         names = self.names()
         if not names:
             raise SystemExit(f"No voices found in {VOICES}")
         self.load(saved if saved in names else names[0])
+
+    @staticmethod
+    def settings():
+        if SETTINGS.exists():
+            try:
+                return json.loads(SETTINGS.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        return {}
 
     def names(self):
         return sorted(p.stem for p in VOICES.glob("*.onnx"))
@@ -174,12 +193,83 @@ class Speaker:
 
     def say(self, text):
         print("Hubby:", text)
-        for chunk in self.voice.synthesize(text):
-            sd.play(chunk.audio_int16_array, chunk.sample_rate)
-            sd.wait()
+        set_assistant_state("speaking")
+        try:
+            settings = self.settings()
+            if settings.get("provider") == "elevenlabs":
+                response = requests.post(api("/api/voice/speech"), json={"text": text}, timeout=180)
+                response.raise_for_status()
+                audio = np.frombuffer(response.content, dtype=np.int16)
+                if audio.size:
+                    sd.play(audio, 22050)
+                    sd.wait()
+                return
+
+            selected = settings.get("voice", self.name)
+            if selected != self.name and selected in self.names():
+                self.load(selected)
+            for chunk in self.voice.synthesize(text):
+                sd.play(chunk.audio_int16_array, chunk.sample_rate)
+                sd.wait()
+        finally:
+            set_assistant_state("listening")
+
+    def _elevenlabs_voices(self):
+        response = requests.get(api("/api/elevenlabs/voices"), timeout=30)
+        response.raise_for_status()
+        return response.json().get("voices", [])
+
+    def _select_elevenlabs_voice(self, voice):
+        response = requests.post(
+            api("/api/voice/provider"),
+            json={"provider": "elevenlabs", "voice_id": voice["voice_id"],
+                  "voice_name": voice.get("name", "ElevenLabs voice")},
+            timeout=10,
+        )
+        response.raise_for_status()
+        self.say(f"Voice changed to {voice.get('name', 'your selected ElevenLabs voice')}, Boss.")
+
+    def _elevenlabs_command(self, command):
+        pick = re.fullmatch(r"(?:use |change (?:your )?)voice (?:to )?(?:number )?(\w+)", command)
+        if command in ("list voices", "list your voices") or command in (
+            "change voice", "change your voice", "next voice",
+        ) or pick:
+            try:
+                voices = self._elevenlabs_voices()
+            except requests.RequestException as exc:
+                self.say(f"I couldn't load ElevenLabs voices: {exc}")
+                return True
+            if not voices:
+                self.say("No ElevenLabs voices are available on this account, Boss.")
+                return True
+            if command in ("list voices", "list your voices"):
+                self.say("ElevenLabs voices. " + " ".join(
+                    f"{index}: {voice.get('name', 'Unnamed voice')}."
+                    for index, voice in enumerate(voices, 1)))
+                return True
+
+            current_id = self.settings().get("elevenlabs_voice_id")
+            if command in ("change voice", "change your voice", "next voice"):
+                current = next((i for i, voice in enumerate(voices) if voice["voice_id"] == current_id), -1)
+                selected = voices[(current + 1) % len(voices)]
+            else:
+                value = pick.group(1)
+                number = int(value) if value.isdigit() else NUMBERS.get(value, 0)
+                if not 1 <= number <= len(voices):
+                    self.say(f"Choose a voice number from 1 to {len(voices)}, Boss.")
+                    return True
+                selected = voices[number - 1]
+            try:
+                self._select_elevenlabs_voice(selected)
+            except requests.RequestException as exc:
+                self.say(f"I couldn't save that voice selection: {exc}")
+            return True
+        return False
 
     def command(self, command):
         """Handle voice commands. Returns True if this was one."""
+        if self.settings().get("provider") == "elevenlabs":
+            return self._elevenlabs_command(command)
         names = self.names()
         pick = re.fullmatch(r"(?:use |change (?:your )?)voice (?:to )?(?:number )?(\w+)", command)
         if command in ("list voices", "list your voices"):
@@ -197,13 +287,16 @@ class Speaker:
         else:
             return False
         self.load(names[index])
-        SETTINGS.write_text(json.dumps({"voice": self.name}))
+        settings = self.settings()
+        settings["voice"] = self.name
+        settings["provider"] = "piper"
+        SETTINGS.write_text(json.dumps(settings, indent=2), encoding="utf-8")
         self.say(f"This is voice number {index + 1}, Boss.")
         return True
 
 
 def ask_brain(text):
-    r = requests.post(BRAIN_URL, json={"message": text}, timeout=180)
+    r = requests.post(BRAIN_URL, json={"message": text}, timeout=1800)
     r.raise_for_status()
     return r.json()["reply"]
 
@@ -222,11 +315,14 @@ def main():
         try:
             if not awake:
                 # Speech is checked on this PC; it is not shown, saved, or sent on.
+                set_assistant_state("listening")
                 sound = listen()
                 if isinstance(sound, list):
                     announce(speaker, sound)
                     continue
+                set_assistant_state("thinking")
                 heard = transcribe(stt, sound, hotwords="Hey Hubby")
+                set_assistant_state("listening")
                 match = WAKE.match(heard)
                 if not match or not voiceid.allowed(sound):
                     continue
@@ -239,6 +335,7 @@ def main():
                 text, pending = pending, ""
             else:
                 print("Listening...")
+                set_assistant_state("listening")
                 audio = listen(AUTO_SLEEP_SECONDS)
                 if audio is None:
                     awake = False
@@ -248,6 +345,7 @@ def main():
                 if isinstance(audio, list):
                     announce(speaker, audio)
                     continue
+                set_assistant_state("thinking")
                 text = transcribe(stt, audio)
                 spoken = audio
 
@@ -265,6 +363,7 @@ def main():
                 awake = False
                 print('\nSleeping. Say "Hey Hubby".')
             elif not speaker.command(command):
+                set_assistant_state("thinking")
                 speaker.say(ask_brain(text))
         except KeyboardInterrupt:
             print("\nGoodbye.")

@@ -9,11 +9,14 @@ __pycache__/
 *.db
 *.db-*
 *_data.json
+/face_samples/
+/generated_models/
 voice_settings.json
 business_rates.json
 apps.json
 .env
 .env.*
+secrets.json
 *.log
 *.zip
 *.bak

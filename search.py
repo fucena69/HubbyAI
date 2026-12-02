@@ -1,8 +1,8 @@
-"""Simple Google search fallback (no API key required).
+"""Simple search helpers (no API key required).
 
-Uses DuckDuckGo HTML results as a lightweight, key-free way to look things up
-when the local model does not know the answer.
+Uses DuckDuckGo HTML for text results and Wikimedia Commons for image results.
 """
+import json
 import re
 import urllib.parse
 import urllib.request
@@ -82,3 +82,54 @@ def search(query: str, limit: int = 3) -> str:
         snippet = re.sub(r"\s+", " ", item.get("snippet", ""))[:120]
         lines.append(f"{i}. {title}. {snippet}")
     return "Here's what I found. " + " ".join(lines)
+
+
+def search_images(query: str, limit: int = 8) -> list[dict]:
+    """Return thumbnail and source-page URLs for matching Commons images."""
+    query = " ".join(query.split())
+    if not query or len(query) > 200:
+        return []
+
+    params = urllib.parse.urlencode({
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrnamespace": 6,
+        "gsrlimit": min(max(limit, 1), 12),
+        "prop": "imageinfo",
+        "iiprop": "url",
+        "iiurlwidth": 480,
+        "format": "json",
+    })
+    request = urllib.request.Request(
+        "https://commons.wikimedia.org/w/api.php?" + params,
+        headers={"User-Agent": "Hubby/1.0 (local dashboard image search)"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return []
+
+    pages = data.get("query", {}).get("pages", {}).values()
+    images = []
+    for page in pages:
+        image_info = (page.get("imageinfo") or [{}])[0]
+        thumbnail_url = image_info.get("thumburl", "")
+        page_url = image_info.get("descriptionurl", "")
+        if not thumbnail_url.startswith((
+            "https://upload.wikimedia.org/",
+            "https://thumb.wikimedia.org/",
+        )):
+            continue
+        if not page_url.startswith("https://commons.wikimedia.org/"):
+            continue
+        title = page.get("title", "")
+        if title.startswith("File:"):
+            title = title[5:]
+        images.append({
+            "title": title.replace("_", " "),
+            "thumbnail_url": thumbnail_url,
+            "page_url": page_url,
+        })
+    return images[:min(max(limit, 1), 12)]

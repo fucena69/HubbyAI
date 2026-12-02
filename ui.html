@@ -8,7 +8,7 @@
   body{font-family:system-ui,sans-serif;background:#111418;color:#e8eaed;max-width:720px;margin:auto;padding:16px}
   section{background:#1b2027;border:1px solid #2c333d;border-radius:12px;padding:16px;margin-bottom:16px}
   h2{margin-top:0;font-size:1.15rem}
-  input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;background:#111418;color:inherit;border:1px solid #3a434f;border-radius:8px}
+  input[type=text],input[type=password],select{width:100%;box-sizing:border-box;padding:9px;margin:4px 0;background:#111418;color:inherit;border:1px solid #3a434f;border-radius:8px}
   button{padding:9px 14px;margin:4px 4px 4px 0;border:0;border-radius:8px;background:#3b82f6;color:#fff;cursor:pointer}
   button.danger{background:#b42318} button:disabled{opacity:.5}
   li{margin:6px 0;overflow-wrap:anywhere} small{color:#a7b0bb}
@@ -47,7 +47,7 @@
   <button class="danger" id="faceDel">Delete face data</button>
   <p id="faceInfo"></p>
   <label><input type="checkbox" id="greet"> Greet me when I appear (the brain checks the webcam every few seconds)</label><br>
-  <small>Add 5 samples: facing front, slightly left, slightly right, and in your usual lighting. Only enroll yourself. Turn greeting off while using the camera here.</small>
+  <small>Each sample saves a cropped face photo locally with its recognition data; deleting face data removes both. Add 5 samples in your usual lighting and only enroll yourself. Turn greeting off while using the camera here.</small>
 </section>
 
 <section>
@@ -60,10 +60,77 @@
   <small>While recording, read any two sentences in your normal voice. Use the same mic as Hubby, and close the voice window while recording samples.</small>
 </section>
 
+<section>
+  <h2>Speech output</h2>
+  <label for="speechProvider">Provider</label>
+  <select id="speechProvider">
+    <option value="piper">Local Piper</option>
+    <option value="elevenlabs">ElevenLabs</option>
+  </select>
+  <label for="speechVoice">Voice</label>
+  <select id="speechVoice"></select>
+  <div id="elevenLabsControls" hidden>
+    <input type="password" id="elevenLabsKey" placeholder="ElevenLabs API key" autocomplete="new-password">
+    <button id="saveElevenLabsKey">Save key locally</button>
+    <button class="danger" id="removeElevenLabsKey">Remove key</button>
+    <button id="refreshElevenLabsVoices">Refresh voice list</button>
+    <small id="elevenLabsKeyStatus">API key not configured.</small>
+  </div>
+  <button id="saveSpeechVoice">Use selected voice</button>
+  <p><small>When ElevenLabs is selected, Hubby's reply text is sent to ElevenLabs to create speech. Voice recognition stays local; the API key remains in the local secrets file.</small></p>
+  <p id="speechInfo" role="status"></p>
+</section>
+
 <script>
 const $ = id => document.getElementById(id);
 const say = text => $("msg").textContent = text;
 let stream = null;
+let elevenLabsVoices = [];
+let savedSpeech = {};
+
+function setVoiceOptions(select, voices, selected, emptyLabel) {
+  select.replaceChildren();
+  if (!voices.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = emptyLabel;
+    select.append(option);
+    return;
+  }
+  for (const voice of voices) {
+    const option = document.createElement("option");
+    option.value = voice.value;
+    option.textContent = voice.label;
+    select.append(option);
+  }
+  if (voices.some(voice => voice.value === selected)) select.value = selected;
+}
+
+function renderSpeechSettings(speech) {
+  savedSpeech = speech || {};
+  const provider = savedSpeech.provider || "piper";
+  $("speechProvider").value = provider;
+  $("elevenLabsControls").hidden = provider !== "elevenlabs";
+  $("elevenLabsKeyStatus").textContent = savedSpeech.elevenlabs_configured
+    ? "ElevenLabs API key is configured on this device."
+    : "API key not configured.";
+
+  if (provider === "piper") {
+    setVoiceOptions(
+      $("speechVoice"),
+      (savedSpeech.local_voices || []).map(name => ({value:name, label:name.replaceAll("_", " ")})),
+      savedSpeech.local_voice || "",
+      "No local Piper voices found",
+    );
+  } else {
+    setVoiceOptions(
+      $("speechVoice"),
+      elevenLabsVoices.map(voice => ({value:voice.voice_id, label:voice.name})),
+      savedSpeech.voice_id || "",
+      savedSpeech.elevenlabs_configured ? "Click Refresh voice list" : "Add an API key first",
+    );
+  }
+}
 
 async function api(path, body) {
   const options = body === undefined ? {} :
@@ -92,6 +159,7 @@ async function refresh() {
   $("locked").checked = s.voice.locked;
   $("threshold").value = s.voice.threshold;
   $("thValue").textContent = Number(s.voice.threshold).toFixed(2);
+  renderSpeechSettings(s.speech);
 }
 
 async function run(action) {
@@ -170,6 +238,37 @@ $("greet").onchange = e => { const enabled = e.target.checked; if (enabled) stop
 $("voiceAdd").onclick = e => voiceAction(e.target, "/api/voice/enroll");
 $("voiceTest").onclick = e => voiceAction(e.target, "/api/voice/test");
 $("voiceDel").onclick = () => { if (confirm("Delete all voice data?")) run(() => api("/api/voice/delete", {})); };
+$("speechProvider").onchange = () => renderSpeechSettings({...savedSpeech, provider:$("speechProvider").value});
+$("refreshElevenLabsVoices").onclick = async () => {
+  try {
+    say("Loading ElevenLabs voices...");
+    const result = await api("/api/elevenlabs/voices");
+    elevenLabsVoices = result.voices || [];
+    renderSpeechSettings({...savedSpeech, provider:"elevenlabs"});
+    say(`Loaded ${elevenLabsVoices.length} ElevenLabs voices.`);
+  } catch (e) { say("Problem: " + e.message); }
+};
+$("saveElevenLabsKey").onclick = () => {
+  const key = $("elevenLabsKey").value;
+  if (!key.trim()) { say("Enter your ElevenLabs API key first."); return; }
+  run(async () => {
+    const result = await api("/api/elevenlabs/key", {api_key:key});
+    $("elevenLabsKey").value = "";
+    elevenLabsVoices = [];
+    return result;
+  });
+};
+$("removeElevenLabsKey").onclick = () => { if (confirm("Remove the saved ElevenLabs API key?")) run(() => api("/api/elevenlabs/key", {api_key:""})); };
+$("saveSpeechVoice").onclick = () => run(() => {
+  const provider = $("speechProvider").value;
+  const voiceId = $("speechVoice").value;
+  const voice = elevenLabsVoices.find(item => item.voice_id === voiceId);
+  return api("/api/voice/provider", {
+    provider,
+    voice_id: provider === "elevenlabs" ? voiceId : "",
+    voice_name: provider === "elevenlabs" ? (voice?.name || "") : voiceId.replaceAll("_", " "),
+  });
+});
 const saveVoice = () => run(() => api("/api/voice/settings", {locked: $("locked").checked, threshold: Number($("threshold").value)}));
 $("locked").onchange = saveVoice;
 $("threshold").onchange = saveVoice;

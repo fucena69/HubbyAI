@@ -6,34 +6,40 @@
 <title>Hubby — Jarvis Dashboard</title>
 <style>
   :root {
-    --bg: #070b12;
-    --panel: #0f1623;
-    --panel-2: #141c2b;
-    --border: #1e2a3d;
-    --cyan: #22d3ee;
-    --cyan-dim: #0891b2;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --green: #34d399;
-    --amber: #fbbf24;
-    --red: #f87171;
+    --bg: #070d11;
+    --panel: #0c171b;
+    --panel-2: #102126;
+    --border: #25414a;
+    --cyan: #5ce5ee;
+    --cyan-dim: #238f9a;
+    --text: #e5f1ed;
+    --muted: #8da7a3;
+    --green: #63dfac;
+    --amber: #f4bc62;
+    --red: #fb7185;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", system-ui, sans-serif;
-    background: radial-gradient(ellipse at top, #0f172a 0%, var(--bg) 60%);
+    font-family: "Bahnschrift", "Segoe UI Variable", "Segoe UI", sans-serif;
+    background-color: var(--bg);
+    background-image:
+      linear-gradient(rgba(92,229,238,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(92,229,238,0.025) 1px, transparent 1px),
+      radial-gradient(ellipse at 50% 35%, #12242a 0%, var(--bg) 68%);
+    background-size: 32px 32px, 32px 32px, auto;
+    background-attachment: fixed;
     color: var(--text);
     min-height: 100vh;
     overflow-x: hidden;
   }
   .grid {
     display: grid;
-    grid-template-columns: 280px 1fr 320px;
-    grid-template-rows: auto 1fr auto;
-    gap: 16px;
-    padding: 16px;
-    max-width: 1600px;
+    grid-template-columns: minmax(220px, 250px) minmax(0, 1fr) minmax(260px, 300px);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 14px;
+    padding: 14px;
+    max-width: 1920px;
     margin: 0 auto;
     min-height: 100vh;
   }
@@ -42,36 +48,39 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 12px 20px;
-    background: linear-gradient(90deg, rgba(34,211,238,0.08), transparent);
+    gap: 16px;
+    padding: 12px 18px;
+    background: linear-gradient(100deg, rgba(92,229,238,0.09), rgba(16,33,38,0.88) 45%, rgba(244,188,98,0.035));
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 8px;
   }
+  .brand { display: flex; align-items: baseline; gap: 14px; min-width: 0; }
   .logo {
-    font-size: 1.4rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
     color: var(--cyan);
-    text-shadow: 0 0 20px rgba(34,211,238,0.4);
+    text-shadow: 0 0 18px rgba(92,229,238,0.35);
   }
-  .status-pill {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.9rem;
-    color: var(--muted);
+  .brand-meta, .eyebrow, .core-mode, .stat-label {
+    font-size: 0.68rem;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
   }
+  .brand-meta { color: var(--muted); }
+  .header-right { display: flex; align-items: center; gap: 18px; }
+  .status-pill { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.8rem; }
   .dot {
-    width: 10px; height: 10px;
+    width: 8px; height: 8px;
     border-radius: 50%;
     background: var(--green);
-    box-shadow: 0 0 10px var(--green);
+    box-shadow: 0 0 10px rgba(99,223,172,0.8);
   }
-  .dot.off { background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .dot.off { background: var(--red); box-shadow: 0 0 10px rgba(251,113,133,0.8); }
   .panel {
-    background: var(--panel);
+    background: linear-gradient(155deg, rgba(13,27,31,0.96), rgba(8,17,21,0.97));
     border: 1px solid var(--border);
-    border-radius: 14px;
+    border-radius: 8px;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -79,143 +88,239 @@
   }
   .panel h2 {
     margin: 0 0 12px;
-    font-size: 0.85rem;
+    font-size: 0.76rem;
     text-transform: uppercase;
-    letter-spacing: 0.12em;
-    color: var(--cyan-dim);
-  }
-  #chat {
-    grid-row: 2;
-    grid-column: 2;
+    letter-spacing: 0.14em;
+    color: var(--cyan);
   }
   #side-left { grid-row: 2; grid-column: 1; }
+  #centerStage {
+    grid-row: 2;
+    grid-column: 2;
+    min-width: 0;
+    min-height: 650px;
+    position: relative;
+    padding: 22px;
+    border-color: #31535b;
+    background:
+      linear-gradient(rgba(92,229,238,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(92,229,238,0.025) 1px, transparent 1px),
+      radial-gradient(ellipse at 50% 44%, rgba(17,44,49,0.82), rgba(8,17,21,0.98) 68%);
+    background-size: 24px 24px, 24px 24px, auto;
+  }
+  #centerStage::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    z-index: 1;
+    pointer-events: none;
+    opacity: 0.48;
+    background:
+      linear-gradient(var(--cyan), var(--cyan)) left top / 22px 1px,
+      linear-gradient(var(--cyan), var(--cyan)) left top / 1px 22px,
+      linear-gradient(var(--cyan), var(--cyan)) right top / 22px 1px,
+      linear-gradient(var(--cyan), var(--cyan)) right top / 1px 22px,
+      linear-gradient(var(--cyan), var(--cyan)) left bottom / 22px 1px,
+      linear-gradient(var(--cyan), var(--cyan)) left bottom / 1px 22px,
+      linear-gradient(var(--cyan), var(--cyan)) right bottom / 22px 1px,
+      linear-gradient(var(--cyan), var(--cyan)) right bottom / 1px 22px;
+    background-repeat: no-repeat;
+  }
+  #centerStage::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    top: -90px;
+    left: 10px;
+    right: 10px;
+    height: 90px;
+    pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(92,229,238,0.045), transparent);
+    animation: stage-scan 9s linear infinite;
+  }
+  @keyframes stage-scan {
+    to { transform: translateY(calc(100% + 800px)); }
+  }
+  #centerStage > * { position: relative; z-index: 2; }
   #side-right { grid-row: 2; grid-column: 3; }
   footer {
     grid-column: 1 / -1;
     text-align: center;
-    color: var(--muted);
-    font-size: 0.8rem;
-    padding: 8px;
-  }
-  .messages {
-    flex: 1;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding-right: 6px;
-  }
-  .bubble {
-    max-width: 85%;
-    padding: 12px 16px;
-    border-radius: 14px;
-    line-height: 1.45;
-    font-size: 0.95rem;
-  }
-  .bubble.user {
-    align-self: flex-end;
-    background: #1e3a5f;
-    border: 1px solid #2563eb;
-  }
-  .bubble.hubby {
-    align-self: flex-start;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-  }
-  .bubble .who {
-    font-size: 0.7rem;
-    text-transform: uppercase;
+    color: #607875;
+    font-size: 0.68rem;
     letter-spacing: 0.1em;
-    color: var(--cyan);
-    margin-bottom: 4px;
+    text-transform: uppercase;
+    padding: 3px;
   }
-  .input-row {
+  .panel-section + .panel-section { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .eyebrow { color: var(--muted); }
+  .stat {
     display: flex;
+    justify-content: space-between;
     gap: 8px;
-    margin-top: 12px;
+    padding: 9px 0;
+    border-bottom: 1px solid rgba(37,65,74,0.7);
+    font-size: 0.82rem;
   }
-  .input-row input {
-    flex: 1;
-    padding: 12px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: #0a101a;
-    color: var(--text);
-    font-size: 1rem;
-  }
-  .input-row button {
-    padding: 0 20px;
-    border: 0;
-    border-radius: 10px;
-    background: var(--cyan);
-    color: #0f172a;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .input-row button:hover { filter: brightness(1.1); }
-
-  /* Reminders list */
+  .stat:last-child { border-bottom: 0; }
+  .stat span:last-child { color: var(--cyan); text-align: right; }
   .reminder-item {
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
+    background: rgba(16,33,38,0.72);
+    border: 1px solid rgba(37,65,74,0.8);
+    border-radius: 6px;
+    padding: 10px;
+    margin-bottom: 7px;
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
     gap: 8px;
+    font-size: 0.82rem;
   }
-  .reminder-item .text { flex: 1; }
-  .reminder-item .meta {
-    font-size: 0.78rem;
-    color: var(--muted);
-    margin-top: 4px;
-  }
+  .reminder-item .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .reminder-item .meta { font-size: 0.72rem; color: var(--muted); margin-top: 4px; }
   .badge {
-    font-size: 0.7rem;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: rgba(34,211,238,0.15);
+    flex: 0 0 auto;
+    font-size: 0.65rem;
+    padding: 3px 7px;
+    border: 1px solid rgba(92,229,238,0.22);
+    border-radius: 4px;
+    background: rgba(92,229,238,0.08);
     color: var(--cyan);
     white-space: nowrap;
   }
-  .empty {
+  .empty { color: var(--muted); font-size: 0.82rem; text-align: center; padding: 18px 8px; }
+  .feedback { min-height: 1.2em; margin-top: 6px; color: var(--muted); font-size: 0.74rem; }
+  .pending-remove {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: transparent;
     color: var(--muted);
-    font-size: 0.9rem;
-    text-align: center;
-    padding: 24px 8px;
+    cursor: pointer;
   }
-  .stat {
+  .pending-remove:hover { border-color: var(--red); color: var(--red); }
+  .assistant-core { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .core-topline { width: 100%; display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+  .core-topline .eyebrow:last-child { color: var(--green); }
+  .orb-frame { width: min(52vh, 420px, 76vw); aspect-ratio: 1; margin: 4px auto 0; position: relative; }
+  #coreCanvas { display: block; width: 100%; height: 100%; }
+  .core-caption { margin-top: -6px; }
+  .core-mode { color: var(--cyan); font-size: 0.78rem; font-weight: 700; }
+  .core-hint { margin-top: 6px; color: var(--muted); font-size: 0.82rem; }
+  .core-readout { margin-top: 16px; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; }
+  .core-readout .dot { width: 6px; height: 6px; }
+  .image-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+  .image-panel[hidden], .assistant-core[hidden] { display: none; }
+  .image-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 14px; }
+  .image-heading h2 { margin: 0; font-size: 0.9rem; }
+  .image-status { color: var(--muted); font-size: 0.72rem; text-align: right; }
+  .image-gallery {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .image-card {
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
     display: flex;
-    justify-content: space-between;
-    padding: 8px 0;
-    border-bottom: 1px solid var(--border);
-    font-size: 0.9rem;
-  }
-  .stat:last-child { border-bottom: 0; }
-  .stat span:last-child { color: var(--cyan); }
-  a.control {
-    color: var(--cyan);
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #0a1418;
+    color: var(--text);
     text-decoration: none;
-    font-size: 0.85rem;
   }
+  .image-card:hover { border-color: var(--cyan); }
+  .image-card.is-featured { grid-column: span 2; grid-row: span 2; }
+  .image-card img { display: block; flex: 1; min-height: 0; width: 100%; object-fit: contain; background: radial-gradient(ellipse, #18343b, #071217 75%); }
+  .image-card span { display: -webkit-box; flex: 0 0 auto; overflow: hidden; padding: 7px 8px; font-size: 0.72rem; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .model-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+  .model-panel[hidden] { display: none; }
+  .model-heading, .model-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .model-heading { padding-bottom: 12px; }
+  .model-heading h2 { margin: 0 0 5px; }
+  .model-meta, .model-status { color: var(--muted); font-size: 0.72rem; }
+  .model-status { text-align: right; }
+  #modelViewport {
+    position: relative;
+    flex: 1;
+    min-height: 360px;
+    overflow: hidden;
+    border: 1px solid rgba(92,229,238,0.2);
+    border-radius: 5px;
+    background: radial-gradient(ellipse at 50% 45%, rgba(25,65,75,0.58), rgba(4,13,17,0.95) 74%);
+  }
+  #modelViewport canvas { display: block; width: 100%; height: 100%; }
+  .model-actions { flex-wrap: wrap; padding-top: 12px; }
+  .model-action {
+    min-height: 36px;
+    padding: 7px 12px;
+    border: 1px solid var(--cyan-dim);
+    border-radius: 4px;
+    background: rgba(26,83,91,0.28);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.76rem;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .model-action:hover { border-color: var(--cyan); background: rgba(26,83,91,0.52); }
+  .model-action:disabled { opacity: 0.55; cursor: wait; }
+  .model-actions .feedback { flex: 1 1 100%; margin-top: 0; }
+  a.control { color: var(--cyan); text-decoration: none; font-size: 0.78rem; }
   a.control:hover { text-decoration: underline; }
   @media (max-width: 1100px) {
-    .grid { grid-template-columns: 1fr; }
-    #side-left, #side-right, #chat { grid-column: 1; }
+    .grid { grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); }
+    #side-right { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    #side-right > div { margin-top: 0 !important; }
+  }
+  @media (max-width: 720px) {
+    .grid { display: flex; flex-direction: column; padding: 9px; gap: 9px; }
+    header { flex-wrap: wrap; padding: 11px 12px; }
+    .brand-meta { display: none; }
+    .header-right { margin-left: auto; }
+    .panel { padding: 13px; }
+    #side-left, #centerStage, #side-right { width: 100%; }
+    #centerStage { order: 1; min-height: 590px; padding: 14px; }
+    #side-left { order: 2; }
+    #side-right { order: 3; display: flex; }
+    #side-right > div { margin-top: 18px !important; }
+    .orb-frame { width: min(74vw, 360px); }
+    .image-gallery { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .image-card.is-featured { grid-column: auto; grid-row: auto; }
+    footer { order: 4; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; }
   }
 </style>
+<script type="importmap">
+  {"imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+  }}
+</script>
 </head>
 <body>
 <div class="grid">
   <header>
-    <div class="logo">HUBBY</div>
-    <div class="status-pill">
-      <div class="dot" id="aliveDot"></div>
-      <span id="statusText">Connecting…</span>
+    <div class="brand">
+      <div class="logo">HUBBY</div>
+      <div class="brand-meta">Assistant System / 01</div>
     </div>
-    <a class="control" href="/ui" target="_blank">Control Panel ↗</a>
+    <div class="header-right">
+      <div class="status-pill">
+        <div class="dot" id="aliveDot"></div>
+        <span id="statusText">Connecting…</span>
+      </div>
+      <a class="control" href="/ui" target="_blank" rel="noopener noreferrer">Control Panel ↗</a>
+    </div>
   </header>
 
   <aside class="panel" id="side-left">
@@ -225,41 +330,53 @@
     <div class="stat"><span>Mode</span><span id="runMode">local</span></div>
     <div class="stat"><span>Tools</span><span id="toolsStatus">off</span></div>
     <div class="stat"><span>Cloud keys</span><span id="cloudKeys">none</span></div>
-    <div style="margin-top:14px">
-      <h2>Machine</h2>
-      <div class="stat"><span>GPU</span><span id="gpuInfo">RTX 3060</span></div>
-      <div class="stat"><span>RAM free</span><span id="ramInfo">—</span></div>
-      <div class="stat"><span>Disk free</span><span id="diskInfo">—</span></div>
-    </div>
-    <div style="margin-top:14px">
+    <div class="panel-section">
       <h2>Hubby</h2>
       <div class="stat"><span>Voice lock</span><span id="voiceLock">—</span></div>
       <div class="stat"><span>Face samples</span><span id="faceSamples">—</span></div>
       <div class="stat"><span>Email</span><span id="emailStatus">—</span></div>
     </div>
-    <div style="margin-top:16px">
-      <h2>Quick say</h2>
-      <div style="display:flex;flex-wrap:wrap;gap:6px">
-        <button class="quick" data-msg="what are my reminders">Reminders</button>
-        <button class="quick" data-msg="list skills">Skills</button>
-        <button class="quick" data-msg="who am I">Who am I</button>
-        <button class="quick" data-msg="check my email">Email</button>
-      </div>
-    </div>
   </aside>
 
-  <main class="panel" id="chat">
-    <h2>Conversation</h2>
-    <div class="messages" id="messages">
-      <div class="bubble hubby">
-        <div class="who">Hubby</div>
-        Ready, Boss. Ask me anything or say “Hey Hubby”.
+  <main class="panel" id="centerStage">
+    <section class="assistant-core" id="assistantCore" aria-live="polite">
+      <div class="core-topline">
+        <span class="eyebrow">Neural interface / visual feed</span>
+        <span class="eyebrow">● <span id="coreConnection">System online</span></span>
       </div>
-    </div>
-    <div class="input-row">
-      <input id="chatInput" placeholder="Type a message…" autocomplete="off">
-      <button id="sendBtn">Send</button>
-    </div>
+      <div class="orb-frame">
+        <canvas id="coreCanvas" aria-label="Animated assistant energy orb"></canvas>
+      </div>
+      <div class="core-caption">
+        <div class="core-mode" id="assistantMode">Standby</div>
+        <div class="core-hint" id="assistantHint">Say “Hey Hubby” to begin</div>
+      </div>
+      <div class="core-readout"><span class="dot" id="coreStateDot"></span><span id="coreReadout">Voice system ready</span></div>
+    </section>
+
+    <section class="image-panel" id="imagePanel" aria-live="polite" hidden>
+      <div class="image-heading">
+        <h2 id="imageHeading">Images</h2>
+        <span class="image-status" id="imageStatus"></span>
+      </div>
+      <div class="image-gallery" id="imageGallery"></div>
+    </section>
+
+    <section class="model-panel" id="modelPanel" aria-label="3D model preview" hidden>
+      <div class="model-heading">
+        <div>
+          <h2 id="modelTitle">Generated model</h2>
+          <div class="model-meta" id="modelDimensions"></div>
+        </div>
+        <span class="model-status" id="modelViewerStatus">Drag to orbit · scroll to zoom</span>
+      </div>
+      <div id="modelViewport" aria-label="Interactive 3D model viewer"></div>
+      <div class="model-actions">
+        <a class="model-action" id="modelDownload" href="#" download>Download STL</a>
+        <button class="model-action" id="modelOpenBambu" type="button">Open in Bambu Studio</button>
+        <span class="feedback" id="modelActionStatus" role="status" aria-live="polite"></span>
+      </div>
+    </section>
   </main>
 
   <aside class="panel" id="side-right">
@@ -273,25 +390,102 @@
         <div class="empty">No pending ideas</div>
       </div>
       <button id="clearPending" style="margin-top:8px;padding:6px 12px;border:0;border-radius:8px;background:#b42318;color:#fff;cursor:pointer;font-size:0.8rem">Clear pending</button>
+      <div class="feedback" id="pendingFeedback" role="status" aria-live="polite"></div>
     </div>
   </aside>
 
   <footer>
-    Local · Private · Say “think hard” or “ask the cloud” when you add API keys later
+    Local processing · Voice monitored on this device · Image results from Wikimedia Commons
   </footer>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
-const messagesEl = $("messages");
 const reminderList = $("reminderList");
+let renderedImageState = "";
+let renderedModelState = "";
+let assistantMode = "standby";
+window.dashboardCurrentModel = null;
 
-function addBubble(who, text) {
-  const div = document.createElement("div");
-  div.className = "bubble " + (who === "user" ? "user" : "hubby");
-  div.innerHTML = `<div class="who">${who === "user" ? "You" : "Hubby"}</div>${escapeHtml(text)}`;
-  messagesEl.appendChild(div);
-  messagesEl.scrollTop = messagesEl.scrollHeight;
+const modeDetails = {
+  standby: ["Standby", "Say “Hey Hubby” to begin", "Voice system ready"],
+  listening: ["Listening", "I’m here, Boss", "Microphone active"],
+  thinking: ["Processing", "Working on your request", "Local reasoning active"],
+  speaking: ["Speaking", "Hubby is responding", "Voice output active"],
+};
+
+function setAssistantMode(mode) {
+  if (!modeDetails[mode]) mode = "standby";
+  assistantMode = mode;
+  const [label, hint, readout] = modeDetails[mode];
+  $("assistantMode").textContent = label;
+  $("assistantHint").textContent = hint;
+  $("coreReadout").textContent = readout;
+  $("coreCanvas").dataset.mode = mode;
+  $("coreStateDot").style.background = mode === "thinking" ? "var(--amber)" : "var(--green)";
+}
+
+function renderImageResults(query, images) {
+  const panel = $("imagePanel");
+  const gallery = $("imageGallery");
+  panel.hidden = !query;
+  if (!query) return;
+
+  $("imageHeading").textContent = `Images for ${query}`;
+  gallery.replaceChildren();
+  const safeImages = images.filter(image => {
+    const localSample = /^\/api\/face\/samples\/\d+\/image$/.test(image.thumbnail_url || "");
+    const remoteImage = image.thumbnail_url?.startsWith("https://upload.wikimedia.org/") ||
+      image.thumbnail_url?.startsWith("https://thumb.wikimedia.org/");
+    const safePage = localSample
+      ? image.page_url === image.thumbnail_url
+      : image.page_url?.startsWith("https://commons.wikimedia.org/");
+    return (localSample || remoteImage) && safePage;
+  }).slice(0, 8);
+  const localFaceSamples = safeImages.length > 0 && safeImages.every(image =>
+    /^\/api\/face\/samples\/\d+\/image$/.test(image.thumbnail_url));
+  $("imageStatus").textContent = safeImages.length
+    ? localFaceSamples
+      ? `${safeImages.length} private face crops stored on this device`
+      : `${safeImages.length} results from Wikimedia Commons`
+    : "No images found";
+
+  for (const [index, image] of safeImages.entries()) {
+    const link = document.createElement("a");
+    link.className = "image-card" + (index === 0 ? " is-featured" : "");
+    link.href = image.page_url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+
+    const thumbnail = document.createElement("img");
+    thumbnail.src = image.thumbnail_url;
+    thumbnail.alt = image.title || query;
+    thumbnail.loading = "lazy";
+
+    const title = document.createElement("span");
+    title.textContent = image.title || "Open image source";
+    link.append(thumbnail, title);
+    gallery.append(link);
+  }
+}
+
+function updateCenterStage(query, model) {
+  const showImages = Boolean(query);
+  const showModel = !showImages && Boolean(model);
+  $("imagePanel").hidden = !showImages;
+  $("modelPanel").hidden = !showModel;
+  $("assistantCore").hidden = showImages || showModel;
+  window.dashboardCurrentModel = model;
+
+  if (!showModel) return;
+  const dimensions = model.dimensions_mm.map(value => `${Number(value).toLocaleString()} mm`).join(" × ");
+  $("modelTitle").textContent = model.name;
+  $("modelDimensions").textContent = `${dimensions} · Units: millimeters`;
+  $("modelDownload").href = `/api/models/${encodeURIComponent(model.id)}/download`;
+  if (renderedModelState !== JSON.stringify(model)) {
+    renderedModelState = JSON.stringify(model);
+    window.renderGeneratedModel?.(model);
+  }
 }
 
 function escapeHtml(s) {
@@ -330,17 +524,20 @@ async function refreshDashboard() {
     if (c.grok) keys.push("Grok");
     if (c.claude) keys.push("Claude");
     if (c.chatgpt) keys.push("ChatGPT");
+    if (c.elevenlabs) keys.push("ElevenLabs");
+    if (c.elevenlabs) keys.push("ElevenLabs");
     $("cloudKeys").textContent = keys.length ? keys.join(", ") : "none yet";
 
-    // Machine
-    const s = d.system || {};
-    $("gpuInfo").textContent = s.gpu || "RTX 3060";
-    if (s.ram_available_gb != null) {
-      $("ramInfo").textContent = s.ram_available_gb + " / " + (s.ram_total_gb || "?") + " GB";
-    } else {
-      $("ramInfo").textContent = "—";
+    const imageQuery = d.image_query || "";
+    const images = d.images || [];
+    const imageState = JSON.stringify([imageQuery, images]);
+    if (imageState !== renderedImageState) {
+      renderImageResults(imageQuery, images);
+      renderedImageState = imageState;
     }
-    $("diskInfo").textContent = s.disk_free_gb != null ? s.disk_free_gb + " GB" : "—";
+    updateCenterStage(imageQuery, d.current_model || null);
+    setAssistantMode(d.assistant_state?.mode || "standby");
+    $("coreConnection").textContent = d.ollama?.ok ? "System online" : "Core attention";
 
     // Hubby sensors
     $("voiceLock").textContent = d.voice.locked ? "On" : "Off";
@@ -374,8 +571,16 @@ async function refreshDashboard() {
             <div>${escapeHtml(p.request || "")}</div>
             <div class="meta">${escapeHtml(p.reason || "")} · ${escapeHtml((p.at || "").replace("T", " "))}</div>
           </div>
+          <button class="pending-remove" type="button" aria-label="Remove pending update">Remove</button>
         </div>
       `).join("");
+      pendingEl.querySelectorAll(".pending-remove").forEach((button, index) => {
+        button.onclick = () => run(async () => {
+          const r = await api("/api/pending/delete", items[index]);
+          await refreshDashboard();
+          return r;
+        }, "Pending update removed.");
+      });
     }
   } catch (e) {
     $("aliveDot").classList.add("off");
@@ -385,49 +590,326 @@ async function refreshDashboard() {
   }
 }
 
-async function sendMessage(text) {
-  if (!text.trim()) return;
-  addBubble("user", text);
-  $("chatInput").value = "";
-  try {
-    const res = await api("/chat", {message: text});
-    addBubble("hubby", res.reply);
-    // Refresh so reminders panel updates if needed
-    await refreshDashboard();
-  } catch (e) {
-    addBubble("hubby", "Sorry Boss, I couldn't reach the brain. " + e.message);
-  }
-}
-
-$("sendBtn").onclick = () => sendMessage($("chatInput").value);
-$("chatInput").onkeydown = e => { if (e.key === "Enter") sendMessage($("chatInput").value); };
-document.querySelectorAll(".quick").forEach(btn => {
-  btn.onclick = () => sendMessage(btn.dataset.msg);
-});
-
-// Style quick buttons
-document.querySelectorAll(".quick").forEach(b => {
-  b.style.cssText = "padding:6px 10px;border:1px solid var(--border);border-radius:8px;background:var(--panel-2);color:var(--text);cursor:pointer;font-size:0.8rem";
-});
-
 $("clearPending").onclick = () => run(async () => {
   const r = await api("/api/pending/clear", {});
   await refreshDashboard();
   return r;
-});
+}, "Pending updates cleared.");
 
-// small helper used by clear button
-async function run(action) {
+$("modelOpenBambu").onclick = async () => {
+  const model = window.dashboardCurrentModel;
+  if (!model) return;
+  const button = $("modelOpenBambu");
+  button.disabled = true;
+  $("modelActionStatus").textContent = "Opening Bambu Studio…";
+  try {
+    const result = await api(`/api/models/${encodeURIComponent(model.id)}/open`, {});
+    $("modelActionStatus").textContent = result.message || "Model sent to Bambu Studio.";
+  } catch (error) {
+    $("modelActionStatus").textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+async function run(action, successMessage) {
   try {
     const r = await action();
-    if (r && r.message) addBubble("hubby", r.message);
+    $("pendingFeedback").textContent = r && r.message ? r.message : successMessage;
   } catch (e) {
-    addBubble("hubby", "Problem: " + e.message);
+    $("pendingFeedback").textContent = "Could not clear pending updates: " + e.message;
   }
 }
 
 refreshDashboard();
-setInterval(refreshDashboard, 5000);  // live status every 5s
+setInterval(refreshDashboard, 2500);
+
+const coreCanvas = $("coreCanvas");
+const coreContext = coreCanvas.getContext("2d");
+
+function drawAssistantOrb(time) {
+  const bounds = coreCanvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) {
+    requestAnimationFrame(drawAssistantOrb);
+    return;
+  }
+
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  const size = Math.floor(bounds.width);
+  if (coreCanvas.width !== size * pixelRatio || coreCanvas.height !== size * pixelRatio) {
+    coreCanvas.width = size * pixelRatio;
+    coreCanvas.height = size * pixelRatio;
+  }
+
+  const ctx = coreContext;
+  const t = time / 1000;
+  const mode = coreCanvas.dataset.mode || "standby";
+  const accent = mode === "thinking" ? "#ffd07a" : mode === "speaking" ? "#a5ffe4" : "#91eaff";
+  const pulse = 0.5 + Math.sin(t * (mode === "listening" ? 3.1 : 1.35)) * 0.5;
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  ctx.clearRect(0, 0, size, size);
+
+  const center = size / 2;
+  const unit = size / 420;
+  ctx.save();
+  ctx.translate(center, center);
+  ctx.scale(unit, unit);
+
+  const radius = 105 + pulse * (mode === "listening" ? 5 : 2);
+
+  const halo = ctx.createRadialGradient(0, 0, radius * 0.7, 0, 0, radius * 1.65);
+  halo.addColorStop(0, "rgba(83,211,255,0.22)");
+  halo.addColorStop(0.55, "rgba(45,161,205,0.09)");
+  halo.addColorStop(1, "rgba(27,98,142,0)");
+  ctx.beginPath();
+  ctx.arc(0, 0, radius * 1.65, 0, Math.PI * 2);
+  ctx.fillStyle = halo;
+  ctx.fill();
+
+  for (let ring = 0; ring < 3; ring++) {
+    ctx.beginPath();
+    ctx.strokeStyle = `rgba(145,234,255,${0.12 + ring * 0.035})`;
+    ctx.lineWidth = ring === 1 ? 1.1 : 0.7;
+    const ringRadius = 133 + ring * 15 + pulse * (ring === 0 ? 2 : 0);
+    const rotation = t * (ring % 2 ? -0.12 : 0.075);
+    ctx.ellipse(0, 0, ringRadius, ringRadius * (0.72 + ring * 0.025), rotation, rotation, rotation + Math.PI * 1.58);
+    ctx.stroke();
+  }
+
+  for (let mote = 0; mote < 4; mote++) {
+    const angle = t * (mote % 2 ? -0.48 : 0.34) + mote * Math.PI / 2;
+    const x = Math.cos(angle) * (139 + mote % 2 * 8);
+    const y = Math.sin(angle) * (72 + mote % 2 * 7);
+    ctx.beginPath();
+    ctx.arc(x, y, mote === 0 ? 4 : 2.4 + pulse, 0, Math.PI * 2);
+    ctx.fillStyle = mote === 1 && mode === "thinking" ? accent : "#b3f6ff";
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = 13 + pulse * 5;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  }
+
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 30 + pulse * 16;
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, 0, Math.PI * 2);
+  const shell = ctx.createRadialGradient(-34, -42, 4, 8, 8, radius * 1.18);
+  shell.addColorStop(0, "#efffff");
+  shell.addColorStop(0.1, "#9cecff");
+  shell.addColorStop(0.27, "#46b8e4");
+  shell.addColorStop(0.58, "#147da8");
+  shell.addColorStop(0.86, "#10516f");
+  shell.addColorStop(1, "#092634");
+  ctx.fillStyle = shell;
+  ctx.fill();
+  ctx.strokeStyle = `rgba(188,248,255,${0.68 + pulse * 0.24})`;
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
+  ctx.clip();
+  const flow = t * (mode === "speaking" ? 1.05 : 0.34);
+  for (let band = 0; band < 5; band++) {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 30 + band * 15, radius, flow + band * 0.27, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(205,250,255,${band === 2 ? 0.38 : 0.16})`;
+    ctx.lineWidth = band === 2 ? 1.4 : 0.8;
+    ctx.stroke();
+  }
+
+  for (let stream = 0; stream < 4; stream++) {
+    ctx.beginPath();
+    const offset = -48 + stream * 30;
+    ctx.moveTo(-radius, offset);
+    ctx.bezierCurveTo(-40, offset - 30 + Math.sin(flow + stream) * 12,
+      42, offset + 28 + Math.cos(flow + stream) * 12, radius, offset - 6);
+    ctx.strokeStyle = `rgba(190,249,255,${stream === 1 ? 0.34 : 0.17})`;
+    ctx.lineWidth = stream === 1 ? 1.5 : 0.9;
+    ctx.stroke();
+  }
+
+  const coreGlow = ctx.createRadialGradient(-3, -5, 1, 0, 0, 34 + pulse * 10);
+  coreGlow.addColorStop(0, "rgba(255,255,255,0.98)");
+  coreGlow.addColorStop(0.18, accent);
+  coreGlow.addColorStop(0.48, "rgba(123,231,255,0.42)");
+  coreGlow.addColorStop(1, "rgba(92,229,238,0)");
+  ctx.beginPath();
+  ctx.arc(0, 0, 39 + pulse * 7, 0, Math.PI * 2);
+  ctx.fillStyle = coreGlow;
+  ctx.fill();
+  ctx.restore();
+
+  for (let tail = 0; tail < 3; tail++) {
+    const drift = Math.sin(t * 0.7 + tail * 1.8) * 12;
+    const trail = ctx.createLinearGradient(-24 + tail * 18, radius * 0.64, 18 - tail * 13, 184);
+    trail.addColorStop(0, `rgba(153,239,255,${0.34 - tail * 0.06})`);
+    trail.addColorStop(1, "rgba(72,174,224,0)");
+    ctx.beginPath();
+    ctx.moveTo(-26 + tail * 21, radius * 0.68);
+    ctx.bezierCurveTo(-52 + drift, 128, 48 - drift, 142, 8 + tail * 18, 188);
+    ctx.strokeStyle = trail;
+    ctx.lineWidth = 8 - tail * 2;
+    ctx.lineCap = "round";
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.ellipse(-32, -51, 22, 7, -0.72, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(255,255,255,0.28)";
+  ctx.fill();
+
+  if (mode === "speaking" || mode === "listening") {
+    for (let wave = 0; wave < 2; wave++) {
+      const waveRadius = radius + 14 + ((t * 32 + wave * 47) % 48);
+      ctx.beginPath();
+      ctx.arc(0, 0, waveRadius, t * 0.8 + wave, t * 0.8 + wave + Math.PI * 1.25);
+      ctx.strokeStyle = `rgba(145,234,255,${0.25 * (1 - (waveRadius - radius - 14) / 96)})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+  requestAnimationFrame(drawAssistantOrb);
+}
+
+setAssistantMode("standby");
+requestAnimationFrame(drawAssistantOrb);
+</script>
+<script type="module">
+try {
+  const THREE = await import("three");
+  const {OrbitControls} = await import("three/addons/controls/OrbitControls.js");
+  const {STLLoader} = await import("three/addons/loaders/STLLoader.js");
+  const viewport = document.getElementById("modelViewport");
+  const status = document.getElementById("modelViewerStatus");
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 10000);
+  const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  viewport.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xbdeeff, 0x10232b, 2.2));
+  const keyLight = new THREE.DirectionalLight(0xffffff, 3.2);
+  keyLight.position.set(30, 50, 35);
+  scene.add(keyLight);
+  const rimLight = new THREE.PointLight(0x43d8e6, 90);
+  rimLight.position.set(-30, 28, -24);
+  scene.add(rimLight);
+
+  const modelRoot = new THREE.Group();
+  scene.add(modelRoot);
+  let floorGrid = null;
+  let activeModel = null;
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.autoRotate = true;
+  controls.autoRotateSpeed = 0.7;
+  controls.minDistance = 5;
+  controls.maxDistance = 6000;
+
+  function clearModel() {
+    while (modelRoot.children.length) {
+      const child = modelRoot.children[0];
+      modelRoot.remove(child);
+      child.geometry?.dispose();
+      if (Array.isArray(child.material)) child.material.forEach(material => material.dispose());
+      else child.material?.dispose();
+    }
+    if (floorGrid) {
+      scene.remove(floorGrid);
+      floorGrid.geometry.dispose();
+      floorGrid.material.dispose();
+      floorGrid = null;
+    }
+  }
+
+  function showModel(model) {
+    if (!model) {
+      activeModel = null;
+      clearModel();
+      return;
+    }
+    if (model.id === activeModel) return;
+    activeModel = model.id;
+    clearModel();
+    status.textContent = "Loading STL mesh…";
+    const loader = new STLLoader();
+    loader.load(`/api/models/${encodeURIComponent(model.id)}/download`, geometry => {
+      if (activeModel !== model.id) {
+        geometry.dispose();
+        return;
+      }
+      geometry.computeVertexNormals();
+      geometry.computeBoundingBox();
+      const bounds = geometry.boundingBox;
+      const center = bounds.getCenter(new THREE.Vector3());
+      const dimensions = bounds.getSize(new THREE.Vector3());
+      geometry.translate(-center.x, -bounds.min.y, -center.z);
+      const largestSide = Math.max(dimensions.x, dimensions.y, dimensions.z);
+      const material = new THREE.MeshStandardMaterial({
+        color: 0x51c8d6,
+        metalness: 0.42,
+        roughness: 0.28,
+        emissive: 0x082b35,
+        emissiveIntensity: 0.32,
+      });
+      modelRoot.add(new THREE.Mesh(geometry, material));
+
+      const edgeGeometry = new THREE.EdgesGeometry(geometry);
+      const edgeMaterial = new THREE.LineBasicMaterial({color: 0xa2f4f4, transparent: true, opacity: 0.7});
+      modelRoot.add(new THREE.LineSegments(edgeGeometry, edgeMaterial));
+
+      floorGrid = new THREE.GridHelper(largestSide * 3, 24, 0x338c99, 0x24535c);
+      floorGrid.position.y = -0.06;
+      floorGrid.material.transparent = true;
+      floorGrid.material.opacity = 0.45;
+      scene.add(floorGrid);
+
+      camera.position.set(largestSide * 1.8, largestSide * 1.45, largestSide * 2.15);
+      camera.near = Math.max(0.01, largestSide / 2000);
+      camera.far = largestSide * 50;
+      camera.updateProjectionMatrix();
+      controls.target.set(0, dimensions.y / 2, 0);
+      controls.minDistance = largestSide * 1.15;
+      controls.maxDistance = largestSide * 8;
+      controls.update();
+      status.textContent = "STL loaded · drag to orbit · scroll to zoom · millimeters";
+    }, undefined, error => {
+      status.textContent = "Could not load STL; download remains available.";
+      console.error("Generated STL failed to load:", error);
+    });
+  }
+
+  function resizeViewer() {
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    if (!width || !height) return;
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+  }
+
+  new ResizeObserver(resizeViewer).observe(viewport);
+  function animate() {
+    requestAnimationFrame(animate);
+    controls.update();
+    renderer.render(scene, camera);
+  }
+  window.renderGeneratedModel = showModel;
+  if (window.dashboardCurrentModel) showModel(window.dashboardCurrentModel);
+  resizeViewer();
+  animate();
+} catch (error) {
+  const status = document.getElementById("modelViewerStatus");
+  if (status) status.textContent = "3D preview unavailable; STL download is still available.";
+  console.error("3D model viewer failed to load:", error);
+}
 </script>
 </body>
 </html>
