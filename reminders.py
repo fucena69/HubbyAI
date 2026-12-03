@@ -422,6 +422,8 @@ def reminder_command(message: str) -> str | None:
     """Return a reply if the message is about reminders, otherwise None."""
     global pending
     text = normalize(message)
+    if re.search(r"\b(?:alarms?|calendar)\b", text, re.I):
+        return None   # alarms and Google Calendar have their own skills
     text = re.sub(r"^(?:(?:please|hubby|hey|okay|ok|so|and|can you|could you|will you|would you|"
                   r"i want you to|i need you to)\b[,\s]*)+", "", text, flags=re.I)
 

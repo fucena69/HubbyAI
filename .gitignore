@@ -39,3 +39,6 @@ apps.json
 *.log
 *.zip
 *.bak
+
+# Google Calendar OAuth client (secret)
+google_client.json
