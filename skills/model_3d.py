@@ -3,8 +3,11 @@ import json
 import math
 import os
 import re
+import shutil
 import struct
+import subprocess
 import threading
+import time
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -366,6 +369,29 @@ def _unload_ollama_models() -> list[str]:
     return unloaded
 
 
+def _free_vram_mib() -> int | None:
+    """Free GPU memory in MiB, or None if nvidia-smi isn't available."""
+    tool = shutil.which("nvidia-smi")
+    if not tool:
+        return None
+    try:
+        out = subprocess.run([tool, "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=10).stdout
+        return max(int(line.strip()) for line in out.splitlines() if line.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _wait_for_vram(needed_mib: int = 8000, seconds: int = 45) -> int | None:
+    """Unloading is not instant. Wait until enough GPU memory is actually free."""
+    deadline = time.monotonic() + seconds
+    free = _free_vram_mib()
+    while free is not None and free < needed_mib and time.monotonic() < deadline:
+        time.sleep(1.5)
+        free = _free_vram_mib()
+    return free
+
+
 def _release_hunyuan(endpoint: str) -> None:
     release_url = endpoint.rsplit("/", 1)[0] + "/release"
     try:
@@ -404,6 +430,10 @@ def _create_hunyuan_model(text: str) -> str:
     unloaded_models = []
     try:
         unloaded_models = _unload_ollama_models()
+        free = _wait_for_vram()
+        if free is not None and free < 8000:
+            return (f"Only {free / 1024:.1f} GB of GPU memory is free, and Hunyuan needs about 8. "
+                    "Close other GPU apps, such as games, browsers with video, or Fooocus, then try again.")
         with urlopen(request, timeout=1800) as response:
             stl = response.read()
             dimension_header = response.headers.get("X-Model-Dimensions-Mm", "")
