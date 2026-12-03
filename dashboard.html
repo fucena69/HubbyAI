@@ -404,8 +404,37 @@ const $ = id => document.getElementById(id);
 const reminderList = $("reminderList");
 let renderedImageState = "";
 let renderedModelState = "";
+let lastModelId = "";
+let centerView = "";   // "images" or "model": whichever changed most recently
 let assistantMode = "standby";
 window.dashboardCurrentModel = null;
+
+// After this long with no activity, the orb landing page comes back.
+// Any click, key press, scroll, touch, new model/image, or voice activity brings the content back.
+const IDLE_ORB_MS = 3 * 60 * 1000;
+let lastActivity = Date.now();
+let orbIdle = false;
+let lastVoiceStamp = null;
+let lastCenterQuery = "";
+let lastCenterModel = null;
+
+function noteActivity() {
+  lastActivity = Date.now();
+  if (orbIdle) {
+    orbIdle = false;
+    updateCenterStage(lastCenterQuery, lastCenterModel);
+  }
+}
+for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+  window.addEventListener(type, noteActivity, {passive: true});
+}
+setInterval(() => {
+  const showingContent = !$("imagePanel").hidden || !$("modelPanel").hidden;
+  if (!orbIdle && showingContent && Date.now() - lastActivity >= IDLE_ORB_MS) {
+    orbIdle = true;
+    updateCenterStage(lastCenterQuery, lastCenterModel);
+  }
+}, 5000);
 
 const modeDetails = {
   standby: ["Standby", "Say “Hey Hubby” to begin", "Voice system ready"],
@@ -470,8 +499,10 @@ function renderImageResults(query, images) {
 }
 
 function updateCenterStage(query, model) {
-  const showImages = Boolean(query);
-  const showModel = !showImages && Boolean(model);
+  lastCenterQuery = query;
+  lastCenterModel = model;
+  const showImages = Boolean(query) && !orbIdle;
+  const showModel = !Boolean(query) && Boolean(model) && !orbIdle;
   $("imagePanel").hidden = !showImages;
   $("modelPanel").hidden = !showModel;
   $("assistantCore").hidden = showImages || showModel;
@@ -531,11 +562,22 @@ async function refreshDashboard() {
     const imageQuery = d.image_query || "";
     const images = d.images || [];
     const imageState = JSON.stringify([imageQuery, images]);
-    if (imageState !== renderedImageState) {
+    const imageChanged = imageState !== renderedImageState;
+    if (imageChanged) {
       renderImageResults(imageQuery, images);
       renderedImageState = imageState;
     }
-    updateCenterStage(imageQuery, d.current_model || null);
+    // An old image search must not hide a newly generated model (and the reverse).
+    const model = d.current_model || null;
+    const modelChanged = (model ? model.id : "") !== lastModelId;
+    if (modelChanged && model) centerView = "model";
+    else if (imageChanged && imageQuery) centerView = "images";
+    const voiceStamp = d.assistant_state?.updated_at || null;
+    const voiceChanged = lastVoiceStamp !== null && voiceStamp !== lastVoiceStamp;
+    lastVoiceStamp = voiceStamp;
+    if ((modelChanged && model) || (imageChanged && imageQuery) || voiceChanged) noteActivity();
+    lastModelId = model ? model.id : "";
+    updateCenterStage(centerView === "images" ? imageQuery : "", model);
     setAssistantMode(d.assistant_state?.mode || "standby");
     $("coreConnection").textContent = d.ollama?.ok ? "System online" : "Core attention";
 
@@ -845,6 +887,7 @@ try {
         geometry.dispose();
         return;
       }
+      try {
       geometry.computeVertexNormals();
       geometry.computeBoundingBox();
       const bounds = geometry.boundingBox;
@@ -880,6 +923,10 @@ try {
       controls.maxDistance = largestSide * 8;
       controls.update();
       status.textContent = "STL loaded · drag to orbit · scroll to zoom · millimeters";
+      } catch (error) {
+        status.textContent = "Could not display this STL; download remains available.";
+        console.error("Generated STL could not be displayed:", error);
+      }
     }, undefined, error => {
       status.textContent = "Could not load STL; download remains available.";
       console.error("Generated STL failed to load:", error);

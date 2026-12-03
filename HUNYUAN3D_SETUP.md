@@ -29,7 +29,10 @@ py -3.10 -m pip --python D:\hunyuan3d-env install torch==2.7.1+cu128 torchvision
 py -3.10 -m pip --python D:\hunyuan3d-env install -r D:\Hunyuan3D-2\requirements.txt
 py -3.10 -m pip --python D:\hunyuan3d-env install D:\Hunyuan3D-2
 py -3.10 -m pip --python D:\hunyuan3d-env install transformers==4.48.3 diffusers==0.32.2
+py -3.10 -m pip --python D:\hunyuan3d-env install sentencepiece protobuf accelerate
 ```
+
+`sentencepiece` is required by the text-to-image stage (without it you get "T5Tokenizer requires the SentencePiece library"). The worker now checks all required packages when it starts and on `/health` (`"missing"` lists what is absent), and a request fails immediately with the exact `pip install` command for the Python the worker is running.
 
 5. From the Jarvis project directory, start the worker using its isolated interpreter:
 

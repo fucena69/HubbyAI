@@ -5,7 +5,9 @@ HUNYUAN3D_SETUP.md. Heavy Hunyuan imports are delayed until a request arrives.
 """
 import gc
 import importlib
+import multiprocessing
 import os
+import sys
 import threading
 
 from fastapi import FastAPI, HTTPException
@@ -20,10 +22,46 @@ TEXT_DEVICE = os.environ.get("HUNYUAN3D_TEXT_DEVICE", "cuda")
 INFERENCE_STEPS = int(os.environ.get("HUNYUAN3D_STEPS", "5"))
 OCTREE_RESOLUTION = int(os.environ.get("HUNYUAN3D_OCTREE_RESOLUTION", "128"))
 _GENERATION_LOCK = threading.Lock()
+# Set HUNYUAN3D_ISOLATE=0 to run in this process instead of a separate one.
+ISOLATE = os.environ.get("HUNYUAN3D_ISOLATE", "1") != "0"
+GENERATION_TIMEOUT = int(os.environ.get("HUNYUAN3D_TIMEOUT_SECONDS", "1500"))
 _shape_pipeline = None
 _background_remover = None
 
 app = FastAPI(title="Local Hunyuan3D Worker")
+
+# import name -> pip name. Checked without importing, so it is quick and uses no GPU.
+REQUIRED = {
+    "torch": "torch", "transformers": "transformers==4.48.3", "diffusers": "diffusers==0.32.2",
+    "sentencepiece": "sentencepiece", "google.protobuf": "protobuf", "accelerate": "accelerate",
+    "safetensors": "safetensors", "trimesh": "trimesh", "rembg": "rembg", "onnxruntime": "onnxruntime",
+    "hy3dgen": "D:\\Hunyuan3D-2 (pip install the local folder)",
+}
+
+
+def missing_packages() -> list[str]:
+    import importlib.util
+    missing = []
+    for module, pip_name in REQUIRED.items():
+        try:
+            found = importlib.util.find_spec(module) is not None
+        except (ImportError, ValueError):
+            found = False
+        if not found:
+            missing.append(pip_name)
+    return missing
+
+
+def _missing_message(missing: list[str]) -> str:
+    pip = [m for m in missing if not m.startswith("D:") and m != "torch"]
+    steps = []
+    if "torch" in missing:
+        steps.append("install PyTorch first with the cu128 command in HUNYUAN3D_SETUP.md")
+    if pip:
+        steps.append(f'"{sys.executable}" -m pip install ' + " ".join(pip))
+    if any(m.startswith("D:") for m in missing):
+        steps.append(f'"{sys.executable}" -m pip install D:\\Hunyuan3D-2')
+    return ("The Hunyuan environment is missing packages. Run: " + "  then  ".join(steps))
 
 
 class GenerateRequest(BaseModel):
@@ -115,37 +153,103 @@ def _generate_stl(prompt: str, size_mm: float) -> tuple[bytes, tuple[float, floa
 
 @app.get("/health")
 def health():
+    missing = missing_packages()
     return {
-        "status": "ready",
+        "status": "missing_packages" if missing else "ready",
+        "missing": missing,
         "model": MODEL_PATH,
         "subfolder": MODEL_SUBFOLDER,
         "device": DEVICE,
         "text_device": TEXT_DEVICE,
+        "python": sys.executable,
+        "isolated": ISOLATE,
     }
+
+
+def _release_locked() -> bool:
+    """Drop the shape model and free GPU memory. Call while holding the lock."""
+    global _shape_pipeline
+    released = _shape_pipeline is not None
+    _shape_pipeline = None
+    gc.collect()
+    try:
+        torch = importlib.import_module("torch")
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+    return released
 
 
 @app.post("/release")
 def release_models():
-    global _shape_pipeline
     with _GENERATION_LOCK:
-        released = _shape_pipeline is not None
-        _shape_pipeline = None
-        gc.collect()
-        try:
-            torch = importlib.import_module("torch")
-            if torch.cuda.is_available():
-                torch.cuda.synchronize()
-                torch.cuda.empty_cache()
-        except Exception:
-            pass
-    return {"released": released}
+        return {"released": _release_locked()}
+
+
+def _child(conn, prompt: str, size_mm: float) -> None:
+    """Runs in its own process, so every byte of GPU memory returns when it exits."""
+    try:
+        stl, dimensions = _generate_stl(prompt, size_mm)
+        conn.send(("ok", stl, dimensions))
+    except BaseException as exc:
+        text = f"{type(exc).__name__}: {exc}"
+        if isinstance(exc, ImportError):
+            text += f" [Python used: {sys.executable}]"
+        conn.send(("error", text))
+    finally:
+        conn.close()
+
+
+def _generate_isolated(prompt: str, size_mm: float):
+    context = multiprocessing.get_context("spawn")
+    receiver, sender = context.Pipe(duplex=False)
+    process = context.Process(target=_child, args=(sender, prompt, size_mm), daemon=True)
+    process.start()
+    sender.close()
+    message = None
+    try:
+        if receiver.poll(GENERATION_TIMEOUT):
+            try:
+                message = receiver.recv()
+            except EOFError:
+                message = None
+        else:
+            raise RuntimeError(f"Generation took longer than {GENERATION_TIMEOUT} seconds and was stopped.")
+    finally:
+        receiver.close()
+        if message is not None:
+            process.join(30)          # finished normally; let it exit and free the GPU
+        if process.is_alive():        # timed out or stuck: stop it now
+            process.kill()
+            process.join(10)
+    if message is None:
+        raise RuntimeError("The generation process stopped unexpectedly. "
+                           "Check this window for an out-of-memory error.")
+    if message[0] != "ok":
+        raise RuntimeError(message[1])
+    return message[1], message[2]
+
+
+def _generate_in_process(prompt: str, size_mm: float):
+    try:
+        return _generate_stl(prompt, size_mm)
+    except ImportError as exc:
+        raise RuntimeError(f"{exc} [Python used: {sys.executable}]") from exc
+    finally:
+        _release_locked()
 
 
 @app.post("/generate")
 def generate(request: GenerateRequest):
+    missing = missing_packages()
+    if missing:
+        raise HTTPException(503, _missing_message(missing))
     with _GENERATION_LOCK:
         try:
-            stl, dimensions = _generate_stl(request.prompt, request.size_mm)
+            run = _generate_isolated if ISOLATE else _generate_in_process
+            stl, dimensions = run(request.prompt, request.size_mm)
         except Exception as exc:
             raise HTTPException(503, f"Local Hunyuan generation failed: {exc}") from exc
 
@@ -161,6 +265,10 @@ def generate(request: GenerateRequest):
 
 if __name__ == "__main__":
     import uvicorn
+
+    _missing = missing_packages()
+    if _missing:
+        print("WARNING:", _missing_message(_missing))
 
     uvicorn.run(
         app,
