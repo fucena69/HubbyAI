@@ -39,3 +39,5 @@ apps.json
 *.log
 *.zip
 *.bak
+
+knowledge/

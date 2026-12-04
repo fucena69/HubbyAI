@@ -340,6 +340,7 @@
       <div class="stat"><span>Voice lock</span><span id="voiceLock">—</span></div>
       <div class="stat"><span>Face samples</span><span id="faceSamples">—</span></div>
       <div class="stat"><span>Email</span><span id="emailStatus">—</span></div>
+      <div class="stat"><span>Knowledge</span><span id="knowledgeStatus">—</span></div>
     </div>
   </aside>
 
@@ -621,6 +622,8 @@ async function refreshDashboard() {
     $("voiceLock").textContent = d.voice.locked ? "On" : "Off";
     $("faceSamples").textContent = d.face.samples;
     $("emailStatus").textContent = d.email.address ? "Connected" : "Not set";
+    const kb = d.knowledge || {};
+    $("knowledgeStatus").textContent = kb.documents ? `${kb.documents} docs${kb.meaning_search ? "" : " · keywords"}` : "Empty";
 
     // Reminders
     if (!d.reminders || d.reminders.length === 0) {

@@ -337,10 +337,14 @@ def command(message: str) -> str | None:
 
     m = re.fullmatch(r"(?:what (?:do|did) you (?:know|remember)|what did i tell you|what have i told you|"
                      r"do you remember anything)(?: about| regarding| on)? (.+)", text, re.I) or \
-        re.fullmatch(r"(?:search|find|look (?:in|through)|check)(?: my| your| the)? (?:memory|memories|notes)"
+        re.fullmatch(r"(?:search|find|look (?:in|through)|check)(?: my| your| the)? (?:memory|memories)"
                      r"(?: for| about)? (.+)", text, re.I)
     if m and not re.search(r"\b(?:yesterday|today|last night|this morning)\b", m.group(1), re.I):
-        return memory_search(m.group(1))
+        reply = memory_search(m.group(1))
+        # "what do you know about X" with no saved memory: let the knowledge base and the model try
+        if reply.startswith("I don't have a saved memory about") and not re.match(r"(?:search|find|look|check)", text, re.I):
+            return None
+        return reply
 
     m = re.fullmatch(r"(?:change|update|edit|correct|fix|replace|rewrite)(?: the)?(?: memory| note| fact)?"
                      r"(?: number| no\.?| #)? " + NUM + r"(?:(?: to| with| so it says| should say| should be| is| as)"
