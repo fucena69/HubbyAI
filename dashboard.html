@@ -203,6 +203,11 @@
   .assistant-core { display: flex; flex: 1; min-height: 0; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
   .core-topline { width: 100%; display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
   .core-topline .eyebrow:last-child { color: var(--green); }
+  .history-item { display:block; width:100%; text-align:left; background:transparent; color:inherit; font:inherit;
+    border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:8px 10px; margin-top:6px; cursor:pointer; }
+  .history-item:hover, .history-item:focus-visible { border-color: var(--cyan, #5ee7ff); outline: none; }
+  .history-item.active { border-color: var(--green, #3ddc97); }
+  .history-item small { display:block; opacity:.65; font-size:.72rem; margin-top:2px; }
   .orb-frame { width: min(52vh, 420px, 76vw); aspect-ratio: 1; margin: 4px auto 0; position: relative; }
   #coreCanvas { display: block; width: 100%; height: 100%; }
   .core-caption { margin-top: -6px; }
@@ -385,6 +390,10 @@
       <div class="empty">No reminders yet</div>
     </div>
     <div style="margin-top:18px">
+      <h2>Previous models</h2>
+      <div id="modelHistory"><div class="empty">No models yet</div></div>
+    </div>
+    <div style="margin-top:18px">
       <h2>Pending updates</h2>
       <div id="pendingList">
         <div class="empty">No pending ideas</div>
@@ -519,6 +528,31 @@ function updateCenterStage(query, model) {
   }
 }
 
+let renderedHistory = "";
+function renderModelHistory(models, currentId) {
+  const state = JSON.stringify([models, currentId]);
+  if (state === renderedHistory) return;
+  renderedHistory = state;
+  const box = $("modelHistory");
+  if (!models.length) { box.innerHTML = '<div class="empty">No models yet</div>'; return; }
+  box.innerHTML = models.map(m => {
+    const dims = (m.dimensions_mm || []).filter(Boolean).map(v => Number(v).toLocaleString()).join(" × ");
+    const when = new Date(m.created_at).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+    return `<button class="history-item${m.id === currentId ? " active" : ""}" type="button" data-id="${escapeHtml(m.id)}">` +
+      `${escapeHtml(m.name)}<small>${dims ? dims + " mm · " : ""}${when}</small></button>`;
+  }).join("");
+}
+$("modelHistory").addEventListener("click", async event => {
+  const button = event.target.closest(".history-item");
+  if (!button) return;
+  noteActivity();
+  try {
+    await api(`/api/models/${encodeURIComponent(button.dataset.id)}/show`, {});
+    centerView = "model";
+    refreshDashboard();
+  } catch (error) { console.error(error); }
+});
+
 function escapeHtml(s) {
   return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 }
@@ -580,6 +614,8 @@ async function refreshDashboard() {
     updateCenterStage(centerView === "images" ? imageQuery : "", model);
     setAssistantMode(d.assistant_state?.mode || "standby");
     $("coreConnection").textContent = d.ollama?.ok ? "System online" : "Core attention";
+
+    renderModelHistory(d.model_history || [], d.current_model ? d.current_model.id : "");
 
     // Hubby sensors
     $("voiceLock").textContent = d.voice.locked ? "On" : "Off";

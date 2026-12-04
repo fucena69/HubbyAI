@@ -15,6 +15,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+import modelstore
+
 NAME = "3D models"
 EXAMPLES = [
     "create a 3D cube with 20 mm sides",
@@ -300,22 +302,12 @@ def generate_model(shape: str, dimensions: tuple[float, ...]) -> dict:
         "created_at": datetime.now().isoformat(timespec="microseconds"),
     }
     with _LOCK:
-        temporary = CURRENT_FILE.with_suffix(".tmp")
-        temporary.write_text(json.dumps(model, indent=2), encoding="utf-8")
-        temporary.replace(CURRENT_FILE)
+        modelstore.record(model)
     return model
 
 
 def current_model() -> dict | None:
-    try:
-        model = json.loads(CURRENT_FILE.read_text(encoding="utf-8"))
-        if model.get("shape") not in _SAVED_SHAPES or not re.fullmatch(r"[a-z]+_[\w.-]+\.stl", model.get("filename", "")):
-            return None
-        if not (MODELS_DIR / model["filename"]).is_file():
-            return None
-        return model
-    except (OSError, ValueError, TypeError, AttributeError):
-        return None
+    return modelstore.current()
 
 
 def _hunyuan_prompt(text: str) -> str:
@@ -479,9 +471,7 @@ def _create_hunyuan_model(text: str) -> str:
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
     with _LOCK:
         (MODELS_DIR / filename).write_bytes(stl)
-        temporary = CURRENT_FILE.with_suffix(".tmp")
-        temporary.write_text(json.dumps(model, indent=2), encoding="utf-8")
-        temporary.replace(CURRENT_FILE)
+        modelstore.record(model)
     return (
         "Hunyuan3D finished the local model and put its preview on the dashboard. "
         "You can download the STL or open it in Bambu Studio."

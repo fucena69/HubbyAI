@@ -13,6 +13,7 @@ from pydantic import BaseModel
 
 import faceid
 import mailbox_reader
+import memory_plus
 from reminders import due_reminders, mark_done, reminder_command
 from skills import skill_command
 from ui import (
@@ -27,6 +28,11 @@ SYSTEM_PROMPT = (
     "Your name is Hubby and you are a local assistant. Call the user Boss. "
     "Older chat messages may use your old name, Jarvis; you are now Hubby. "
     "Reply briefly in plain sentences, because replies will be spoken aloud. "
+    "Talk like a helpful friend: at most three short sentences unless Boss asks for detail. "
+    "Never use lists, markdown, emojis, or symbols, because the voice reads them out. "
+    "If a request is unclear or missing a detail, ask one short clarifying question instead of guessing. "
+    "When Boss says 'it', 'that' or 'there', use the recent chat to work out what he means. "
+    "Do not repeat his question back, do not apologize repeatedly, and say 'Boss' at most once per reply. "
     "You cannot perform actions yourself, so never claim that you did. "
     "Reminders only work when Boss starts with 'Remind me' or 'Schedule' and gives a time "
     "(or an interval such as 'every 10 minutes', 'every Monday', or 'every weekday'). "
@@ -112,6 +118,7 @@ def forget(request: str) -> str:
                 "Ask what I remember, then say 'forget number' and its number.")
     db("DELETE FROM facts WHERE id = ?", (found[0][0],))
     db("DELETE FROM messages")  # so old chat can't bring the fact back
+    memory_plus.purge(found[0][1])  # and the dated chat log
     return f"Forgotten: {found[0][1]}. I also cleared our recent chat."
 
 
@@ -214,8 +221,18 @@ def _wants_open_model(text: str) -> bool:
     ))
 
 
+memory_plus.summarizer = lambda prompt: llm.chat(
+    model=MODEL, messages=[{"role": "user", "content": prompt}]).message.content
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(req: ChatRequest):
+    response = _chat(req)
+    memory_plus.log(req.message, response.reply)   # dated history, so Hubby can recall it later
+    return response
+
+
+def _chat(req: ChatRequest) -> ChatResponse:
     text = req.message.strip()
     if _wants_download_model(text):
         return ChatResponse(reply=save_current_model_dialog())
@@ -225,9 +242,13 @@ def chat(req: ChatRequest):
     # 1) Deterministic local commands first
     command_reply = reminder_command(req.message)
     if command_reply is None:
+        command_reply = memory_plus.command(req.message)   # recall, search/edit memories, yes/no to "remember?"
+    if command_reply is None:
         command_reply = memory_command(req.message)
     if command_reply is None:
         command_reply = skill_command(req.message)
+    if command_reply is None:
+        command_reply = memory_plus.maybe_learn(req.message)   # "Should I remember that?"
     if command_reply is not None:
         return ChatResponse(reply=command_reply)
 
@@ -282,9 +303,11 @@ def chat(req: ChatRequest):
             messages=[system_message(), *load_history(), user_msg],
         )
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Ollama error: {exc}")
+        print(f"Ollama error: {exc}")
+        return ChatResponse(reply="I can't reach my language model right now, Boss. "
+                                  "Please check that Ollama is running.")
 
-    reply = (result.message.content or "").strip()
+    reply = memory_plus.clean_for_speech((result.message.content or "").strip())
 
     # 4) If the model admits it does not know, or user asked to search → try web
     unsure = re.search(
