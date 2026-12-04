@@ -19,13 +19,14 @@ from pydantic import BaseModel, Field
 import appstore
 import faceid
 import mailbox_reader
+import modelstore
 import voiceid
 from reminders import listing, say_time
 
 router = APIRouter()
 PAGE = Path(__file__).parent / "ui.html"
 DASHBOARD = Path(__file__).parent / "dashboard.html"
-MODELS_DIR = Path(__file__).parent / "generated_models"
+MODELS_DIR = modelstore.MODELS_DIR
 _dashboard_image_state = {"query": "", "images": [], "updated_at": None}
 _assistant_state = {"mode": "standby", "updated_at": None}
 
@@ -40,25 +41,13 @@ def set_dashboard_images(query: str, images: list[dict]) -> None:
 
 
 def _current_model() -> dict | None:
-    try:
-        model = json.loads((MODELS_DIR / "current.json").read_text(encoding="utf-8"))
-        filename = model.get("filename", "")
-        if model.get("shape") not in {"cube", "box", "sphere", "cylinder", "cone", "pyramid", "wheel", "hammer", "hunyuan"}:
-            return None
-        if not re.fullmatch(r"[a-z]+_[\w.-]+\.stl", filename):
-            return None
-        if not (MODELS_DIR / filename).is_file():
-            return None
-        return model
-    except (OSError, ValueError, TypeError, AttributeError):
-        return None
+    return modelstore.current()
 
 
 def _model_file(model_id: str) -> tuple[dict, Path]:
-    model = _current_model()
-    if not model or model.get("id") != model_id or not re.fullmatch(
-        r"(?:cube|box|sphere|cylinder|cone|pyramid|wheel|hammer|hunyuan)-[0-9a-f]{32}", model_id
-    ):
+    """Any model in the history can be downloaded or opened, not just the current one."""
+    model = modelstore.get(model_id)
+    if not model:
         raise HTTPException(404, "That model is no longer available.")
     return model, MODELS_DIR / model["filename"]
 
@@ -232,7 +221,7 @@ def dashboard_data():
     image_query = _dashboard_image_state["query"]
     images = _dashboard_image_state["images"]
     if current_model and _dashboard_image_state["updated_at"]:
-        model_time = datetime.fromisoformat(current_model["created_at"])
+        model_time = datetime.fromisoformat(current_model.get("shown_at") or current_model["created_at"])
         image_time = datetime.fromisoformat(_dashboard_image_state["updated_at"])
         if model_time >= image_time:
             image_query, images = "", []
@@ -252,7 +241,23 @@ def dashboard_data():
         "images": images,
         "assistant_state": _assistant_state,
         "current_model": current_model,
+        "model_history": modelstore.summaries(12),
     }
+
+
+@router.get("/api/models")
+def list_models():
+    current = _current_model()
+    return {"models": modelstore.summaries(50), "current_id": current["id"] if current else None}
+
+
+@router.post("/api/models/{model_id}/show")
+def show_model(model_id: str):
+    """Bring an earlier model back onto the dashboard."""
+    model = modelstore.show(model_id)
+    if not model:
+        raise HTTPException(404, "That model is no longer available.")
+    return {"message": f"Showing {model['name']}.", "model": model}
 
 
 @router.get("/api/models/{model_id}/download")
