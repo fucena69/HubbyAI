@@ -368,7 +368,10 @@ def _chat(req: ChatRequest) -> ChatResponse:
     unsure = re.search(
         r"\b(i don'?t know|i'?m not sure|i have no (idea|information)|"
         r"i can'?t (answer|help with that)|as an ai)\b", reply, re.I)
-    if unsure or _wants_search(text):
+    # Questions about Boss himself ("my daughter's name") are answered from memory, never by the web.
+    personal = re.search(r"\b(?:my|mine|our|myself|i|i'm|i've|me)\b", text, re.I) and not re.search(
+        r"\b(?:search|google|look up|online|web|internet)\b", text, re.I)
+    if (unsure or _wants_search(text)) and not personal:
         from search import search
         query = text
         # Prefer a clean query if the user said "search for X" / "google X"
