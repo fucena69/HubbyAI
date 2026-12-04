@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 import appstore
 import faceid
+import knowledge
 import mailbox_reader
 import modelstore
 import voiceid
@@ -242,6 +243,7 @@ def dashboard_data():
         "assistant_state": _assistant_state,
         "current_model": current_model,
         "model_history": modelstore.summaries(12),
+        "knowledge": knowledge.status(),
     }
 
 
