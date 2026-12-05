@@ -33,11 +33,11 @@ GROUPS = {
     "cache": ("Temporary files, drafts and Python caches", ["temp", "drafts", "__pycache__", "skills/__pycache__"], {}),
     "settings": ("Settings: voice choice, apps list, business rates, email settings, learned skills",
                  ["voice_settings.json", "apps.json", "business_rates.json", "capabilities.json",
-                  "pending_updates.json", "email_data.json"], {}),
+                  "pending_updates.json", "email_data.json", "h3d_data.json"], {}),
     "secrets": ("API keys (secrets.json) and saved Gmail / Google sign-ins in Windows Credential Manager",
                 ["secrets.json", "google_client.json"], {}),
 }
-KEYRING_SERVICES = {"hubby-gmail": "email_data.json", "hubby-gcal": None}
+KEYRING_SERVICES = {"hubby-gmail": "email_data.json", "hubby-gcal": None, "hubby-h3d": None}
 
 
 def size_of(path: Path) -> int:
@@ -98,8 +98,10 @@ def _keyring_accounts(service: str) -> list[str]:
             address = None
         if address and keyring.get_password(service, address):
             accounts.append(address)
-    elif keyring.get_password(service, "refresh-token"):
-        accounts.append("refresh-token")
+    else:
+        account = "token" if service == "hubby-h3d" else "refresh-token"
+        if keyring.get_password(service, account):
+            accounts.append(account)
     return accounts
 
 
