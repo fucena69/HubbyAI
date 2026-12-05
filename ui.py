@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 import appstore
 import faceid
+import h3dsite
 import knowledge
 import mailbox_reader
 import modelstore
@@ -244,6 +245,7 @@ def dashboard_data():
         "current_model": current_model,
         "model_history": modelstore.summaries(12),
         "knowledge": knowledge.status(),
+        "website": h3dsite.status(),
     }
 
 

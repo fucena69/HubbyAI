@@ -12,6 +12,7 @@ from ollama import Client
 from pydantic import BaseModel
 
 import faceid
+import h3dsite
 import knowledge
 import mailbox_reader
 import memory_plus
@@ -47,6 +48,7 @@ llm = Client(host="http://127.0.0.1:11434")
 app.include_router(ui_router)
 threading.Thread(target=faceid.watch, daemon=True).start()  # idle unless greeting is on
 threading.Thread(target=mailbox_reader.watch, daemon=True).start()  # idle unless alerts are on
+threading.Thread(target=h3dsite.watch, daemon=True).start()  # idle until the website is connected
 knowledge.client = llm
 threading.Thread(target=knowledge.watch, daemon=True).start()  # keeps the knowledge index current
 
@@ -395,12 +397,14 @@ class Delivered(BaseModel):
 
 @app.get("/reminders/due")
 def reminders_due():
-    return due_reminders() + faceid.pending_greeting() + mailbox_reader.pending_notice()
+    return due_reminders() + faceid.pending_greeting() + mailbox_reader.pending_notice() + h3dsite.pending_notice()
 
 
 @app.post("/reminders/{reminder_id}/done")
 def reminder_done(reminder_id: int, delivered: Delivered):
-    if reminder_id == -1:
+    if reminder_id == -2:
+        h3dsite.clear_notice()
+    elif reminder_id == -1:
         mailbox_reader.clear_notice()
     elif reminder_id == 0:
         faceid.clear_greeting()
