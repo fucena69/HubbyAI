@@ -27,6 +27,11 @@ CHECK_EVERY = 60
 lock = threading.RLock()
 last_list: list[dict] = []        # items from the latest spoken list
 _notice = None                    # (highest id, text)
+_inbox: list[dict] = []           # newest customer items, kept in memory only, for the dashboard
+_files: dict = {}                 # small cache of downloaded images/3D files
+MAX_IMAGE = 8 * 1024 * 1024
+MAX_MODEL = 40 * 1024 * 1024
+IMAGE_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 
 class SiteError(Exception):
@@ -42,7 +47,7 @@ _opener = urllib.request.build_opener(_NoRedirect)
 
 
 def load() -> dict:
-    data = {"url": "", "notify": True, "cursor": 0}
+    data = {"url": "", "notify": True, "cursor": 0, "seen": 0}
     if DATA.exists():
         try:
             data.update(json.loads(DATA.read_text(encoding="utf-8")))
@@ -103,7 +108,7 @@ def setup(url: str, token: str) -> int:
     keyring.set_password(SERVICE, ACCOUNT, token.strip())
     with lock:
         data = load()
-        data.update(url=url, cursor=cursor, notify=True)
+        data.update(url=url, cursor=cursor, seen=cursor, notify=True)
         save(data)
     return cursor
 
@@ -166,6 +171,14 @@ def one_line(item: dict) -> str:
         parts = [f"quotation from {who}", what, money(item)]
     else:
         parts = [f"message from {who}", what]
+    extras = []
+    images = len(item.get("images") or [])
+    if images:
+        extras.append("1 image" if images == 1 else f"{images} images")
+    if item.get("model_url"):
+        extras.append("a 3D file")
+    if extras:
+        parts.append("with " + " and ".join(extras))
     when = ago(item)
     return ", ".join(p for p in parts if p) + (f", {when}" if when else "")
 
@@ -209,11 +222,109 @@ def detail(number: int, wanted: str | None) -> str:
     return text
 
 
+# ------------------------------------------------------------ dashboard inbox
+def _safe_item(item: dict) -> dict:
+    images = [str(u)[:500] for u in (item.get("images") or []) if isinstance(u, str)][:6]
+    try:
+        amount = float(item["amount"]) if item.get("amount") is not None else None
+    except (TypeError, ValueError):
+        amount = None
+    model_url = item.get("model_url") if isinstance(item.get("model_url"), str) else ""
+    return {
+        "id": item["id"], "type": kind(item), "name": clean(item.get("name"), 60),
+        "title": clean(item.get("title"), 120), "summary": clean(item.get("summary"), 600),
+        "contact": clean(item.get("contact"), 120), "amount": amount,
+        "currency": clean(item.get("currency") or "PHP", 5).upper(),
+        "created_at": clean(item.get("created_at"), 40), "images": images,
+        "model_url": model_url[:500], "model_name": clean(item.get("model_name") or model_url.rsplit("/", 1)[-1], 80),
+    }
+
+
+def refresh_inbox() -> None:
+    """Keep the newest items in memory so the dashboard can show them."""
+    global _inbox
+    items = [_safe_item(i) for i in fetch({"latest": 20})]
+    items.sort(key=lambda i: i["id"], reverse=True)
+    with lock:
+        _inbox = items
+
+
+def inbox_view() -> dict:
+    """What the dashboard shows. File addresses stay on the PC; the dashboard only gets counts."""
+    data = load()
+    with lock:
+        items = list(_inbox)
+    shown = [{**{k: v for k, v in i.items() if k not in ("images", "model_url")},
+              "image_count": len(i["images"]), "has_model": bool(i["model_url"]),
+              "model_is_stl": i["model_url"].lower().split("?")[0].endswith(".stl"),
+              "new": i["id"] > data["seen"]} for i in items]
+    return {"connected": bool(data["url"]), "unread": sum(1 for i in shown if i["new"]), "items": shown}
+
+
+def mark_seen(item_id: int | None = None) -> None:
+    with lock:
+        data = load()
+        newest = max([i["id"] for i in _inbox] or [0])
+        data["seen"] = max(data["seen"], newest if item_id is None else item_id)
+        save(data)
+
+
+def open_file(item_id: int, what: str, index: int = 0) -> tuple[bytes, str, str]:
+    """Download a customer's image or 3D file through the website, with the token.
+    Only addresses on the website itself are fetched. Returns (bytes, content type, file name)."""
+    with lock:
+        item = next((i for i in _inbox if i["id"] == item_id), None)
+    if not item:
+        raise SiteError("That item isn't in the latest list anymore.")
+    if what == "image":
+        if not 0 <= index < len(item["images"]):
+            raise SiteError("That image doesn't exist.")
+        path, limit = item["images"][index], MAX_IMAGE
+    elif what == "model":
+        path, limit = item["model_url"], MAX_MODEL
+    else:
+        raise SiteError("Unknown file type.")
+    if not path:
+        raise SiteError("There is no file.")
+    base = load()["url"].rstrip("/")
+    target = urllib.parse.urljoin(base + "/", path)
+    a, b = urllib.parse.urlsplit(base), urllib.parse.urlsplit(target)
+    if (a.scheme, a.netloc) != (b.scheme, b.netloc):
+        raise SiteError("That file is not on your website, so I won't fetch it.")
+    key = (item_id, what, index, target)
+    if key in _files:
+        return _files[key]
+    token = _token()
+    request = urllib.request.Request(target, headers={"Authorization": f"Bearer {token}"})
+    try:
+        with _opener.open(request, timeout=30) as response:
+            content_type = response.headers.get_content_type()
+            data = response.read(limit + 1)
+    except (urllib.error.URLError, OSError, TimeoutError):
+        raise SiteError("I couldn't download that file from your website.")
+    if len(data) > limit:
+        raise SiteError("That file is too large to show here.")
+    name = urllib.parse.urlsplit(target).path.rsplit("/", 1)[-1] or what
+    if what == "image":
+        if content_type not in IMAGE_TYPES:
+            raise SiteError("That file isn't a picture I can show safely.")
+    else:
+        content_type = "application/octet-stream"
+    result = (data, content_type, name)
+    if len(_files) >= 12:
+        _files.pop(next(iter(_files)))
+    _files[key] = result
+    return result
+
+
 # ------------------------------------------------------------ alerts
 def check_new() -> None:
     global _notice
     data = load()
-    if not data["url"] or not data["notify"]:
+    if not data["url"]:
+        return
+    refresh_inbox()                       # the dashboard shows new items even when voice alerts are off
+    if not data["notify"]:
         return
     items = sorted(fetch({"after": data["cursor"], "limit": 50}), key=lambda i: i["id"])
     items = [i for i in items if i["id"] > data["cursor"]]

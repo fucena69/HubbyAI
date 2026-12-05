@@ -245,6 +245,33 @@
   .image-card.is-featured { grid-column: span 2; grid-row: span 2; }
   .image-card img { display: block; flex: 1; min-height: 0; width: 100%; object-fit: contain; background: radial-gradient(ellipse, #18343b, #071217 75%); }
   .image-card span { display: -webkit-box; flex: 0 0 auto; overflow: hidden; padding: 7px 8px; font-size: 0.72rem; line-height: 1.3; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .site-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; gap: 12px; }
+  .site-panel[hidden] { display: none; }
+  .site-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .site-head h2 { margin: 4px 0 0; font-size: 1.05rem; }
+  .pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 0.68rem; letter-spacing: .08em;
+    text-transform: uppercase; border: 1px solid var(--cyan-dim); color: var(--cyan); }
+  .pill.message { border-color: var(--amber); color: var(--amber); }
+  .site-title { font-size: 1.15rem; margin: 0; }
+  .site-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; margin: 0; }
+  .site-facts { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 0.8rem; }
+  .site-facts b { color: var(--text); font-weight: 600; }
+  .site-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+  .site-images a { display: block; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: #071217; }
+  .site-images img { display: block; width: 100%; height: 130px; object-fit: cover; }
+  .site-item { display: block; width: 100%; text-align: left; background: transparent; color: inherit; font: inherit;
+    border: 1px solid rgba(255,255,255,.12); border-radius: 10px; padding: 8px 10px; margin-top: 6px; cursor: pointer; }
+  .site-item:hover, .site-item:focus-visible { border-color: var(--cyan); outline: none; }
+  .site-item.active { border-color: var(--green); }
+  .site-item.is-new { border-left: 3px solid var(--amber); }
+  .site-item small { display: block; opacity: .7; font-size: .72rem; margin-top: 2px; overflow-wrap: anywhere; }
+  .badge { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-left: 6px; border-radius: 999px;
+    background: var(--amber); color: #1a1202; font-size: .72rem; font-weight: 700; text-align: center; }
+  .badge[hidden] { display: none; }
+  .link-button { background: none; border: 0; color: var(--cyan); cursor: pointer; font: inherit; font-size: .72rem; padding: 0; float: right; }
+  .site-toast { position: fixed; right: 18px; bottom: 18px; z-index: 20; max-width: 320px; padding: 10px 14px; border-radius: 8px;
+    background: #10252b; border: 1px solid var(--amber); color: var(--text); font-size: .85rem; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+  .site-toast[hidden] { display: none; }
   .model-panel { display: flex; flex: 1; min-height: 0; flex-direction: column; }
   .model-panel[hidden] { display: none; }
   .model-heading, .model-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -369,6 +396,22 @@
       <div class="image-gallery" id="imageGallery"></div>
     </section>
 
+    <section class="site-panel" id="sitePanel" aria-label="Website item" hidden>
+      <div class="site-head">
+        <div><span class="pill" id="siteType">quotation</span><h2 id="siteName"></h2>
+          <div class="model-meta" id="siteWhen"></div></div>
+        <button class="model-action" id="siteClose" type="button">Close</button>
+      </div>
+      <p class="site-title" id="siteTitle"></p>
+      <p class="site-text" id="siteSummary"></p>
+      <div class="site-facts" id="siteFacts"></div>
+      <div class="site-images" id="siteImages"></div>
+      <div class="model-actions">
+        <button class="model-action" id="siteView3d" type="button" hidden>View 3D file</button>
+        <a class="model-action" id="siteDownload" href="#" hidden>Download file</a>
+      </div>
+    </section>
+
     <section class="model-panel" id="modelPanel" aria-label="3D model preview" hidden>
       <div class="model-heading">
         <div>
@@ -381,13 +424,18 @@
       <div class="model-actions">
         <a class="model-action" id="modelDownload" href="#" download>Download STL</a>
         <button class="model-action" id="modelOpenBambu" type="button">Open in Bambu Studio</button>
+        <button class="model-action" id="modelBack" type="button" hidden>Back to website item</button>
         <span class="feedback" id="modelActionStatus" role="status" aria-live="polite"></span>
       </div>
     </section>
   </main>
 
   <aside class="panel" id="side-right">
-    <h2>Reminders</h2>
+    <h2>Website inbox <span class="badge" id="siteBadge" hidden>0</span>
+      <button class="link-button" id="siteMarkAll" type="button" hidden>Mark all read</button></h2>
+    <div id="siteInbox"><div class="empty">Not connected</div></div>
+    <div class="site-toast" id="siteToast" role="status" aria-live="polite" hidden></div>
+    <div style="margin-top:18px"><h2>Reminders</h2></div>
     <div id="reminderList">
       <div class="empty">No reminders yet</div>
     </div>
@@ -440,7 +488,7 @@ for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
   window.addEventListener(type, noteActivity, {passive: true});
 }
 setInterval(() => {
-  const showingContent = !$("imagePanel").hidden || !$("modelPanel").hidden;
+  const showingContent = !$("imagePanel").hidden || !$("modelPanel").hidden || !$("sitePanel").hidden;
   if (!orbIdle && showingContent && Date.now() - lastActivity >= IDLE_ORB_MS) {
     orbIdle = true;
     updateCenterStage(lastCenterQuery, lastCenterModel);
@@ -512,8 +560,20 @@ function renderImageResults(query, images) {
 function updateCenterStage(query, model) {
   lastCenterQuery = query;
   lastCenterModel = model;
-  const showImages = Boolean(query) && !orbIdle;
-  const showModel = !Boolean(query) && Boolean(model) && !orbIdle;
+  const siteItem = selectedSite !== null && !orbIdle ? siteItems.find(i => i.id === selectedSite) : null;
+  if (siteItem && !(siteModelOpen && siteItem.has_model && siteItem.model_is_stl)) {
+    $("imagePanel").hidden = $("modelPanel").hidden = $("assistantCore").hidden = true;
+    showSiteCenter(siteItem);
+    return;
+  }
+  $("sitePanel").hidden = true;
+  const customerModel = siteItem ? {id: `site-${siteItem.id}`, name: `${siteItem.name || "Customer"}: ${siteItem.model_name || "3D file"}`,
+    dimensions_mm: [], url: `/api/site/file/${siteItem.id}/model/0`} : null;
+  if (customerModel) model = customerModel;
+  const showImages = Boolean(query) && !orbIdle && !customerModel;
+  const showModel = (!Boolean(query) || Boolean(customerModel)) && Boolean(model) && !orbIdle;
+  $("modelBack").hidden = !customerModel;
+  $("modelOpenBambu").hidden = Boolean(customerModel);
   $("imagePanel").hidden = !showImages;
   $("modelPanel").hidden = !showModel;
   $("assistantCore").hidden = showImages || showModel;
@@ -522,13 +582,149 @@ function updateCenterStage(query, model) {
   if (!showModel) return;
   const dimensions = model.dimensions_mm.map(value => `${Number(value).toLocaleString()} mm`).join(" × ");
   $("modelTitle").textContent = model.name;
-  $("modelDimensions").textContent = `${dimensions} · Units: millimeters`;
-  $("modelDownload").href = `/api/models/${encodeURIComponent(model.id)}/download`;
+  $("modelDimensions").textContent = model.url ? "Customer upload · size shown when loaded" : `${dimensions} · Units: millimeters`;
+  $("modelDownload").href = model.url ? `${model.url}?download=true` : `/api/models/${encodeURIComponent(model.id)}/download`;
   if (renderedModelState !== JSON.stringify(model)) {
     renderedModelState = JSON.stringify(model);
     window.renderGeneratedModel?.(model);
   }
 }
+
+// ---- Website inbox (new quotations, messages, customer pictures and 3D files)
+let siteItems = [];
+let selectedSite = null;       // id of the item shown in the middle, or null
+let siteModelOpen = false;
+let knownSiteIds = null;       // null until the first look, so old unread items don't pop open
+let renderedInbox = "";
+let toastTimer = null;
+
+function siteMoney(item) {
+  if (item.amount === null || item.amount === undefined) return "";
+  const word = item.currency === "PHP" ? "₱" : item.currency + " ";
+  return word + Number(item.amount).toLocaleString(undefined, {maximumFractionDigits: 2});
+}
+function siteWhen(item) {
+  const d = new Date(item.created_at);
+  return isNaN(d) ? "" : d.toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+}
+function showToast(text) {
+  const toast = $("siteToast");
+  toast.textContent = text;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 9000);
+}
+
+function renderSiteInbox(inbox) {
+  siteItems = inbox.items || [];
+  const state = JSON.stringify([inbox, selectedSite]);
+  const fresh = siteItems.filter(i => i.new && knownSiteIds && !knownSiteIds.has(i.id));
+  knownSiteIds = new Set(siteItems.map(i => i.id));
+  if (state !== renderedInbox) {
+    renderedInbox = state;
+    const box = $("siteInbox");
+    $("siteBadge").hidden = !inbox.unread;
+    $("siteBadge").textContent = inbox.unread;
+    $("siteMarkAll").hidden = !inbox.unread;
+    if (!inbox.connected) box.replaceChildren(Object.assign(document.createElement("div"), {className: "empty", textContent: "Not connected. Run python h3dsite.py setup"}));
+    else if (!siteItems.length) box.replaceChildren(Object.assign(document.createElement("div"), {className: "empty", textContent: "Nothing yet"}));
+    else box.replaceChildren(...siteItems.slice(0, 10).map(item => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "site-item" + (item.new ? " is-new" : "") + (item.id === selectedSite ? " active" : "");
+      button.dataset.id = item.id;
+      const extras = [item.image_count ? `${item.image_count} 📷` : "", item.has_model ? "3D" : "", siteMoney(item)].filter(Boolean).join(" · ");
+      button.append(document.createTextNode(`${item.type === "message" ? "Message" : "Quotation"}: ${item.name || "Customer"}`));
+      const small = document.createElement("small");
+      small.textContent = [item.title || item.summary, extras, siteWhen(item)].filter(Boolean).join(" · ");
+      button.append(small);
+      return button;
+    }));
+  }
+  if (fresh.length) {                           // something arrived while the dashboard is open
+    const newest = fresh.reduce((a, b) => (a.id > b.id ? a : b));
+    showToast(fresh.length === 1
+      ? `New ${newest.type} from ${newest.name || "a customer"}`
+      : `${fresh.length} new items from your website`);
+    noteActivity();
+    openSiteItem(newest.id);
+  }
+}
+
+function openSiteItem(id) {
+  selectedSite = id;
+  siteModelOpen = false;
+  const item = siteItems.find(i => i.id === id);
+  if (item && item.new) {
+    item.new = false;
+    fetch(`/api/site/seen`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({id})});
+  }
+  renderedInbox = "";
+  updateCenterStage(lastCenterQuery, lastCenterModel);
+}
+
+function closeSiteItem() {
+  selectedSite = null;
+  siteModelOpen = false;
+  renderedInbox = "";
+  updateCenterStage(lastCenterQuery, lastCenterModel);
+}
+
+function showSiteCenter(item) {
+  const panel = $("sitePanel");
+  const type = $("siteType");
+  type.textContent = item.type === "message" ? "Message" : "Quotation";
+  type.className = "pill" + (item.type === "message" ? " message" : "");
+  $("siteName").textContent = item.name || "Customer";
+  $("siteWhen").textContent = siteWhen(item);
+  $("siteTitle").textContent = item.title || "";
+  $("siteSummary").textContent = item.summary || "";
+  const facts = $("siteFacts");
+  facts.replaceChildren();
+  for (const [label, value] of [["Total", siteMoney(item)], ["Contact", item.contact]]) {
+    if (!value) continue;
+    const span = document.createElement("span");
+    span.append(`${label}: `, Object.assign(document.createElement("b"), {textContent: value}));
+    facts.append(span);
+  }
+  const gallery = $("siteImages");
+  const wanted = `${item.id}:${item.image_count}`;
+  if (gallery.dataset.key !== wanted) {
+    gallery.dataset.key = wanted;
+    gallery.replaceChildren();
+    for (let n = 0; n < item.image_count; n++) {
+      const link = document.createElement("a");
+      link.href = `/api/site/file/${item.id}/image/${n}`;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      const img = document.createElement("img");
+      img.src = link.href;
+      img.alt = `Customer picture ${n + 1}`;
+      img.loading = "lazy";
+      link.append(img);
+      gallery.append(link);
+    }
+  }
+  $("siteView3d").hidden = !(item.has_model && item.model_is_stl);
+  const download = $("siteDownload");
+  download.hidden = !item.has_model;
+  download.href = `/api/site/file/${item.id}/model/0?download=true`;
+  download.textContent = item.model_is_stl ? "Download STL" : "Download 3D file";
+  panel.hidden = false;
+}
+
+$("siteInbox").addEventListener("click", event => {
+  const button = event.target.closest(".site-item");
+  if (button) { noteActivity(); openSiteItem(Number(button.dataset.id)); }
+});
+$("siteClose").onclick = closeSiteItem;
+$("siteView3d").onclick = () => { siteModelOpen = true; updateCenterStage(lastCenterQuery, lastCenterModel); };
+$("modelBack").onclick = () => { siteModelOpen = false; updateCenterStage(lastCenterQuery, lastCenterModel); };
+$("siteMarkAll").onclick = async () => {
+  await fetch("/api/site/seen", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
+  renderedInbox = "";
+  refreshDashboard();
+};
 
 let renderedHistory = "";
 function renderModelHistory(models, currentId) {
@@ -608,6 +804,8 @@ async function refreshDashboard() {
     const modelChanged = (model ? model.id : "") !== lastModelId;
     if (modelChanged && model) centerView = "model";
     else if (imageChanged && imageQuery) centerView = "images";
+    if ((modelChanged && model) || (imageChanged && imageQuery)) { selectedSite = null; siteModelOpen = false; }
+    renderSiteInbox(d.site_inbox || {connected: false, unread: 0, items: []});
     const voiceStamp = d.assistant_state?.updated_at || null;
     const voiceChanged = lastVoiceStamp !== null && voiceStamp !== lastVoiceStamp;
     lastVoiceStamp = voiceStamp;
@@ -924,7 +1122,7 @@ try {
     clearModel();
     status.textContent = "Loading STL mesh…";
     const loader = new STLLoader();
-    loader.load(`/api/models/${encodeURIComponent(model.id)}/download`, geometry => {
+    loader.load(model.url || `/api/models/${encodeURIComponent(model.id)}/download`, geometry => {
       if (activeModel !== model.id) {
         geometry.dispose();
         return;
@@ -965,6 +1163,10 @@ try {
       controls.maxDistance = largestSide * 8;
       controls.update();
       status.textContent = "STL loaded · drag to orbit · scroll to zoom · millimeters";
+      if (model.url) {
+        document.getElementById("modelDimensions").textContent =
+          [dimensions.x, dimensions.y, dimensions.z].map(v => `${Number(v.toFixed(1)).toLocaleString()} mm`).join(" × ") + " · customer upload";
+      }
       } catch (error) {
         status.textContent = "Could not display this STL; download remains available.";
         console.error("Generated STL could not be displayed:", error);

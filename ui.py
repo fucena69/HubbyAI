@@ -246,7 +246,33 @@ def dashboard_data():
         "model_history": modelstore.summaries(12),
         "knowledge": knowledge.status(),
         "website": h3dsite.status(),
+        "site_inbox": h3dsite.inbox_view(),
     }
+
+
+class SiteSeen(BaseModel):
+    id: int | None = None          # one item, or leave out for everything
+
+
+@router.post("/api/site/seen")
+def site_seen(body: SiteSeen):
+    h3dsite.mark_seen(body.id)
+    return {"ok": True}
+
+
+@router.get("/api/site/file/{item_id}/{what}/{index}")
+def site_file(item_id: int, what: str, index: int, download: bool = False):
+    """A customer's picture or 3D file, fetched through the website. Never served from anywhere else."""
+    try:
+        data, content_type, name = h3dsite.open_file(item_id, what, index)
+    except h3dsite.SiteError as exc:
+        raise HTTPException(404, str(exc))
+    safe_name = re.sub(r"[^\w.\- ]", "_", name)[:80] or "file"
+    disposition = "attachment" if download else "inline"
+    return Response(data, media_type=content_type, headers={
+        "Content-Disposition": f'{disposition}; filename="{safe_name}"',
+        "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox",
+        "Cache-Control": "private, max-age=300"})
 
 
 @router.get("/api/models")
