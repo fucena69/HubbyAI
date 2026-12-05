@@ -256,7 +256,7 @@ def inbox_view() -> dict:
         items = list(_inbox)
     shown = [{**{k: v for k, v in i.items() if k not in ("images", "model_url")},
               "image_count": len(i["images"]), "has_model": bool(i["model_url"]),
-              "model_is_stl": i["model_url"].lower().split("?")[0].endswith(".stl"),
+              "model_is_stl": i["model_name"].lower().endswith(".stl") or i["model_url"].lower().split("?")[0].endswith(".stl"),
               "new": i["id"] > data["seen"]} for i in items]
     return {"connected": bool(data["url"]), "unread": sum(1 for i in shown if i["new"]), "items": shown}
 
@@ -287,7 +287,9 @@ def open_file(item_id: int, what: str, index: int = 0) -> tuple[bytes, str, str]
     if not path:
         raise SiteError("There is no file.")
     base = load()["url"].rstrip("/")
-    target = urllib.parse.urljoin(base + "/", path)
+    # A path like /api/hubby/files/x belongs to the same place the notifications come from, so it is added to the
+    # saved address (which may end in /backend). A full address must be on that same host and port.
+    target = base + path if path.startswith("/") and not path.startswith("//") else path
     a, b = urllib.parse.urlsplit(base), urllib.parse.urlsplit(target)
     if (a.scheme, a.netloc) != (b.scheme, b.netloc):
         raise SiteError("That file is not on your website, so I won't fetch it.")
@@ -304,7 +306,8 @@ def open_file(item_id: int, what: str, index: int = 0) -> tuple[bytes, str, str]
         raise SiteError("I couldn't download that file from your website.")
     if len(data) > limit:
         raise SiteError("That file is too large to show here.")
-    name = urllib.parse.urlsplit(target).path.rsplit("/", 1)[-1] or what
+    name = (item["model_name"] if what == "model" and item["model_name"] else
+            urllib.parse.urlsplit(target).path.rsplit("/", 1)[-1]) or what
     if what == "image":
         if content_type not in IMAGE_TYPES:
             raise SiteError("That file isn't a picture I can show safely.")
